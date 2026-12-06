@@ -1,0 +1,562 @@
+const $ = id => document.getElementById(id);
+const C = CalendarCore;
+const storageKey = 'yohaku-calendar-v1';
+let selected = C.dateKey(new Date());
+let view = C.parseDate(selected);
+let events = [];
+let editing = null;
+let authenticated = false;
+let revision = null;
+let saving = false;
+let refreshing = false;
+let lastRefresh = 0;
+let editingVersion = 0;
+let editorSnapshot = '';
+let indentEnabled = true;
+let detailId = null;
+const mobileLayout = window.matchMedia('(max-width: 760px)');
+function syncNoteLayout() {
+  const note = $('event-note');
+  note.wrap = mobileLayout.matches ? 'soft' : 'off';
+  note.spellcheck = mobileLayout.matches;
+  if (mobileLayout.matches) {
+    note.removeAttribute('aria-describedby');
+    setExpanded(false);
+  } else {
+    note.setAttribute('aria-describedby','editor-help');
+  }
+}
+mobileLayout.addEventListener('change',syncNoteLayout);
+const palette = [['#00bdd2','水色'],['#ef321e','赤'],['#4520dc','青紫'],['#ef568b','ピンク'],['#dbb6ef','薄紫'],['#8be49e','薄緑'],['#31995e','緑']];
+function showStatus(message) { $('status').textContent = message; $('status').hidden = !message; }
+async function loadEvents(force = false) {
+  if (!authenticated || refreshing || saving || $('editor').open) return;
+  refreshing = true;
+  $('refresh').disabled = true;
+  try {
+    const data = await CalendarStore.request(`events${!force && revision !== null ? `&revision=${encodeURIComponent(revision)}` : ''}`);
+    if (!data.unchanged) {
+      events = data.events.map(C.normalize);
+      const focusedDate = document.activeElement?.matches('.date-cell');
+      render();
+      if (focusedDate) focusSelectedDate();
+    }
+    if (data.unchanged) window.CalendarTodos?.load(selected);
+    revision = data.revision;
+    lastRefresh = Date.now();
+    showStatus('');
+  } catch (error) { showStatus(error.message); await handleAuthError(error); }
+  finally { refreshing = false; $('refresh').disabled = false; }
+}
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function eventTime(item) { return item.time ? `${item.time}${item.endTime ? `–${item.endTime}` : ''}` : '終日'; }
+function eventRange(item) { return item.date === item.endDate ? item.date : `${item.date} ～ ${item.endDate}`; }
+function timeDescription(item) {
+  if (!item.time) return '終日';
+  if (item.date === item.endDate) return eventTime(item);
+  return `${item.date.slice(5).replace('-','/')} ${item.time} ～ ${item.endDate.slice(5).replace('-','/')}${item.endTime ? ` ${item.endTime}` : ''}`;
+}
+function selectDate(key) {
+  selected = key;
+  document.querySelector('.workspace').classList.add('agenda-open');
+  document.querySelectorAll('.date-cell').forEach(button => {
+    button.classList.toggle('selected', button.dataset.date === key);
+    button.setAttribute('aria-pressed', String(button.dataset.date === key));
+    button.tabIndex = button.dataset.date === key ? 0 : -1;
+  });
+  renderAgenda();
+}
+function render() {
+  const today = C.dateKey(new Date());
+  const year = view.getFullYear();
+  const month = view.getMonth();
+  $('month-title').textContent = `${year}年 ${month + 1}月`;
+  $('prev').disabled = year === 1900 && month === 0;
+  $('next').disabled = year === 2100 && month === 11;
+  $('weeks').replaceChildren();
+  const weeks = C.monthWeeks(year,month);
+  $('weeks').style.setProperty('--week-count', weeks.length);
+  for (const dates of weeks) {
+    const {segments, lanes} = C.weekLayout(events, dates);
+    const week = element('div', 'week');
+    week.style.setProperty('--lanes', Math.max(1,lanes));
+    const rowSizes = Array.from({length:Math.max(1,lanes)},(_,lane) => segments.some(segment => segment.lane === lane && segment.event.time && segment.start === segment.end) ? '44px' : 'var(--slot)');
+    week.style.gridTemplateRows = `29px ${rowSizes.join(' ')} minmax(8px,1fr)`;
+    dates.forEach((date,index) => {
+      const day = C.parseDate(date);
+      const button = element('button', `date-cell${day.getMonth() !== month ? ' outside' : ''}${date === selected ? ' selected' : ''}${date === today ? ' is-today' : ''}${index === 0 ? ' sunday' : index === 6 ? ' saturday' : ''}`);
+      button.dataset.date = date;
+      button.tabIndex = date === selected ? 0 : -1;
+      button.style.gridColumn = index + 1;
+      button.disabled = !C.validDate(date);
+      button.setAttribute('aria-label', `${date}、予定${events.filter(item => C.covers(item,date)).length}件`);
+      button.setAttribute('aria-pressed', String(date === selected));
+      if (date === today) button.setAttribute('aria-current','date');
+      button.append(element('span','date-number',day.getDate()));
+      const more = element('span','mobile-more');
+      more.hidden = true;
+      button.append(more);
+      button.addEventListener('click', () => selectDate(date));
+      week.append(button);
+    });
+    for (const segment of segments) {
+      const {event:item,start,end,lane} = segment;
+      const button = element('button', `event-bar${item.date < dates[0] ? ' continues-before' : ''}${item.endDate > dates[6] ? ' continues-after' : ''}`);
+      button.dataset.lane = lane;
+      button.tabIndex = -1;
+      button.dataset.start = start;
+      button.dataset.end = end;
+      if (item.title.trim() && item.time && start === end) button.classList.add('timed-single');
+      button.style.gridColumn = `${start + 1} / ${end + 2}`;
+      button.style.gridRow = lane + 2;
+      button.style.backgroundColor = item.color;
+      button.style.color = C.foreground(item.color);
+      button.title = `${item.title || 'タイトルなし'}\n${eventRange(item)} ${timeDescription(item)}`;
+      button.setAttribute('aria-label', `${item.title || 'タイトルなし'}、${eventRange(item)}、${timeDescription(item)}`);
+      if (item.title.trim() && item.time) {
+        const time = element('time','',item.date < dates[0] ? '継続' : item.time);
+        if (item.endTime && item.date === item.endDate) time.append(element('span','end-time',`–${item.endTime}`));
+        button.append(time);
+      }
+      button.append(element('span','',item.title));
+      button.addEventListener('click', event => {
+        if (mobileLayout.matches) {
+          const bounds = week.getBoundingClientRect();
+          const index = event.detail ? Math.max(start,Math.min(end,Math.floor((event.clientX - bounds.left) / (bounds.width / 7)))) : start;
+          selectDate(dates[index]);
+        } else { selectDate(C.covers(item,selected) ? selected : dates[start]); openEditor(item); }
+      });
+      week.append(button);
+    }
+    $('weeks').append(week);
+  }
+  renderAgenda();
+  fitMobileWeeks();
+}
+function fitMobileWeeks() {
+  document.querySelectorAll('.week').forEach(week => {
+    const capacity = Math.max(0,Math.floor((week.clientHeight - 43) / 22));
+    week.style.setProperty('--mobile-lanes',capacity);
+    const counts = Array(7).fill(0);
+    week.querySelectorAll('.event-bar').forEach(bar => {
+      bar.hidden = mobileLayout.matches && Number(bar.dataset.lane) >= capacity;
+      if (bar.hidden) for (let index = Number(bar.dataset.start); index <= Number(bar.dataset.end); index++) counts[index]++;
+    });
+    week.querySelectorAll('.mobile-more').forEach((more,index) => {
+      more.hidden = !mobileLayout.matches || !counts[index];
+      more.textContent = `+${counts[index]}`;
+    });
+  });
+}
+function renderAgenda() {
+  window.CalendarTodos?.load(selected);
+  $('selected-title').textContent = C.parseDate(selected).toLocaleDateString('ja-JP',{month:'long',day:'numeric',weekday:'short'});
+  const items = events.filter(item => C.covers(item,selected)).sort(C.compare);
+  $('agenda-list').replaceChildren();
+  if (!items.length) $('agenda-list').append(element('p','empty','予定なし'));
+  for (const item of items) {
+    const article = element('article','agenda-event');
+    article.style.setProperty('--event-color',item.color);
+    const button = element('button','event-open');
+    button.dataset.eventId = item.id;
+    button.append(element('time','',timeDescription(item)),element('strong','',item.title || 'タイトルなし'));
+    button.setAttribute('aria-label',`${item.title || 'タイトルなし'}の詳細`);
+    button.addEventListener('click', () => mobileLayout.matches ? openDetails(item) : openEditor(item));
+    article.append(button);
+    if (item.date !== item.endDate) article.append(element('p','event-dates',eventRange(item)));
+    if (item.note) article.append(element('pre','event-note',item.note));
+    for (const link of item.links) {
+      const anchor = element('a','event-link',link.label || link.url);
+      anchor.href = link.url;
+      anchor.target = '_blank';
+      anchor.rel = 'noopener noreferrer';
+      article.append(anchor);
+    }
+    $('agenda-list').append(article);
+  }
+}
+function openDetails(item) {
+  detailId = item.id;
+  $('details-title').textContent = item.title || 'タイトルなし';
+  $('details-title').style.borderLeftColor = item.color;
+  $('details-date').textContent = eventRange(item);
+  $('details-time').textContent = timeDescription(item);
+  $('details-note').textContent = item.note;
+  $('details-note').hidden = !item.note;
+  $('details-links').replaceChildren();
+  for (const link of item.links) {
+    const anchor = element('a','event-link',link.label || link.url);
+    anchor.href = link.url;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    $('details-links').append(anchor);
+  }
+  $('details').showModal();
+}
+$('close-details').addEventListener('click', () => $('details').close());
+$('edit-details').addEventListener('click', () => {
+  const item = events.find(event => event.id === detailId);
+  $('details').close();
+  if (item) openEditor(item);
+});
+$('close-agenda').addEventListener('click', () => document.querySelector('.workspace').classList.remove('agenda-open'));
+function renderColors() {
+  $('colors').replaceChildren();
+  for (const [color,label] of palette) {
+    const active = color.toLowerCase() === $('event-color').value.toLowerCase();
+    const button = element('button','swatch',active ? '✓' : '');
+    button.type = 'button';
+    button.style.backgroundColor = color;
+    button.style.color = C.foreground(color);
+    button.setAttribute('aria-label',label);
+    button.setAttribute('aria-pressed',String(active));
+    button.addEventListener('click', () => { $('event-color').value = color; renderColors(); $('colors').children[palette.findIndex(entry => entry[0] === color)].focus(); });
+    $('colors').append(button);
+  }
+}
+function addLink(link = {label:'',url:''}) {
+  const row = element('div','link-row');
+  const label = element('input');
+  label.placeholder = '表示名（任意）';
+  label.setAttribute('aria-label','URLの表示名');
+  label.maxLength = 160;
+  label.value = link.label;
+  const url = element('input');
+  url.type = 'url';
+  url.placeholder = 'https://…';
+  url.setAttribute('aria-label','添付URL');
+  url.value = link.url;
+  url.addEventListener('input', () => url.setCustomValidity(''));
+  const remove = element('button','','×');
+  remove.type = 'button';
+  remove.setAttribute('aria-label','このURLを削除');
+  remove.addEventListener('click', () => { row.remove(); $('add-link').focus(); });
+  row.append(label,url,remove);
+  $('link-fields').append(row);
+  return label;
+}
+function syncTime() {
+  const allDay = $('all-day').checked;
+  $('event-time').hidden = allDay;
+  $('event-end-time').hidden = allDay;
+  $('event-time').required = !allDay;
+}
+function updateCursor() {
+  const text = $('event-note').value.slice(0,$('event-note').selectionStart);
+  const lines = text.split('\n');
+  $('cursor-position').textContent = `行 ${lines.length}, 列 ${lines.at(-1).length + 1}`;
+}
+function updateNote() {
+  $('line-numbers').textContent = Array.from({length:$('event-note').value.split('\n').length},(_,i) => i + 1).join('\n');
+  $('line-numbers').style.transform = `translateY(-${$('event-note').scrollTop}px)`;
+  updateCursor();
+}
+function formState() {
+  return JSON.stringify({values:[...$('event-form').querySelectorAll('input,textarea')].map(input => input.type === 'checkbox' ? input.checked : input.value)});
+}
+function openEditor(item, focusNote = false) {
+  if (!authenticated || saving) return;
+  editing = item?.id || null;
+  editingVersion = item?.version || 0;
+  $('event-form').reset();
+  $('event-form').querySelectorAll('input').forEach(input => input.setCustomValidity(''));
+  $('editor-title').textContent = item ? '予定を編集' : '新規予定';
+  $('event-title').value = item?.title || '';
+  $('event-date').value = item?.date || selected;
+  $('event-end-date').value = item?.endDate || selected;
+  $('event-color').value = item?.color || palette[0][0];
+  $('all-day').checked = !item?.time;
+  $('event-time').value = item?.time || '09:00';
+  $('event-end-time').value = item?.endTime || '';
+  $('event-note').value = item?.note || '';
+  $('event-note').scrollTop = 0;
+  $('link-fields').replaceChildren();
+  for (const link of item?.links || []) addLink(link);
+  $('delete').hidden = !item;
+  $('form-error').hidden = true;
+  setExpanded(false);
+  syncTime();
+  renderColors();
+  updateNote();
+  editorSnapshot = formState();
+  $('editor').showModal();
+  (focusNote ? $('event-note') : $('event-title')).focus();
+}
+function closeEditor() {
+  if (saving) return;
+  if (formState() !== editorSnapshot && !confirm('保存していない変更を破棄しますか？')) return;
+  $('editor').close();
+}
+function formError(message) { $('form-error').textContent = message; $('form-error').hidden = false; }
+async function persist(item, deleting = false) {
+  if (saving) return false;
+  saving = true;
+  $('event-form').inert = true;
+  try {
+    const result = await CalendarStore.request(deleting ? 'delete' : 'save', deleting ? {id:editing, version:editingVersion} : {event:item,version:editingVersion});
+    events = events.filter(existing => existing.id !== (deleting ? editing : item.id));
+    if (!deleting) events.push(C.normalize(result.event));
+    revision = null;
+    showStatus('');
+    return true;
+  } catch (error) { formError(error.message); await handleAuthError(error); return false; }
+  finally { saving = false; $('event-form').inert = false; }
+}
+$('event-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (saving) return;
+  $('form-error').hidden = true;
+  const title = $('event-title').value.trim();
+  const links = [];
+  for (const row of $('link-fields').children) {
+    const [label,url] = row.querySelectorAll('input');
+    if (!url.value.trim() && !label.value.trim()) continue;
+    if (!C.validUrl(url.value.trim())) { url.setCustomValidity('http:// または https:// のURLを入力してください。'); url.reportValidity(); return; }
+    links.push({label:label.value.trim(),url:url.value.trim()});
+  }
+  let item;
+  try {
+    item = C.normalize({id:editing || crypto.randomUUID(),title,date:$('event-date').value,endDate:$('event-end-date').value,time:$('all-day').checked ? '' : $('event-time').value,endTime:$('all-day').checked ? '' : $('event-end-time').value,color:$('event-color').value,note:$('event-note').value,links});
+  } catch (error) { formError(`保存できません。開始・終了の順序をご確認ください。${error.message}`); return; }
+  if (!await persist(item)) return;
+  selected = item.date;
+  view = C.parseDate(selected);
+  $('editor').close();
+  render();
+  if (!mobileLayout.matches) focusSelectedDate();
+});
+$('event-title').addEventListener('input', () => $('event-title').setCustomValidity(''));
+$('event-date').addEventListener('change', () => { if ($('event-end-date').value < $('event-date').value) $('event-end-date').value = $('event-date').value; });
+$('all-day').addEventListener('change',syncTime);
+$('event-color').addEventListener('input',renderColors);
+$('add-link').addEventListener('click', () => addLink().focus());
+$('cancel').addEventListener('click',closeEditor);
+$('editor').addEventListener('cancel', event => { event.preventDefault(); closeEditor(); });
+$('editor').addEventListener('close', () => { if (!mobileLayout.matches) focusSelectedDate(); });
+$('delete').addEventListener('click', async () => {
+  if (saving) return;
+  if (!confirm('この予定を削除しますか？')) return;
+  if (await persist(null,true)) { $('editor').close(); render(); }
+});
+for (const id of ['add','add-day']) $(id).addEventListener('click', () => openEditor());
+for (const [id,offset] of [['prev',-1],['next',1]]) $(id).addEventListener('click', () => { view = new Date(view.getFullYear(),view.getMonth() + offset,1); selected = C.dateKey(view); render(); });
+$('today').addEventListener('click', () => { selected = C.dateKey(new Date()); view = C.parseDate(selected); render(); });
+function setExpanded(expanded) {
+  document.querySelector('.notes-section').classList.toggle('expanded',expanded);
+  $('expand-note').setAttribute('aria-pressed',String(expanded));
+  $('expand-note').textContent = expanded ? '戻す' : '拡大';
+}
+$('expand-note').addEventListener('click', () => setExpanded($('expand-note').getAttribute('aria-pressed') !== 'true'));
+$('indent-toggle').addEventListener('click', () => { indentEnabled = !indentEnabled; $('indent-toggle').textContent = `Tab字下げ ${indentEnabled ? 'ON' : 'OFF'}`; $('indent-toggle').setAttribute('aria-pressed',String(indentEnabled)); });
+$('event-note').addEventListener('input',updateNote);
+$('event-note').addEventListener('scroll', () => { $('line-numbers').style.transform = `translateY(-${$('event-note').scrollTop}px)`; });
+for (const name of ['click','keyup','select']) $('event-note').addEventListener(name,updateCursor);
+$('event-note').addEventListener('keydown', event => {
+  if (event.key !== 'Tab' || !indentEnabled || mobileLayout.matches || event.isComposing) return;
+  event.preventDefault();
+  const input = $('event-note');
+  const changed = C.indentText(input.value,input.selectionStart,input.selectionEnd,event.shiftKey);
+  input.value = changed.value;
+  input.setSelectionRange(changed.start,changed.end);
+  updateNote();
+});
+$('editor').addEventListener('keydown', event => {
+  if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyM' && !event.isComposing) { event.preventDefault(); $('event-note').focus(); }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'm' && !event.isComposing) { event.preventDefault(); $('indent-toggle').click(); }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && !event.isComposing) { event.preventDefault(); $('event-form').requestSubmit(); }
+  if (event.key === 'Escape' && $('expand-note').getAttribute('aria-pressed') === 'true') { event.preventDefault(); event.stopPropagation(); setExpanded(false); }
+});
+function focusSelectedDate() {
+  document.querySelector(`.date-cell[data-date="${selected}"]`)?.focus({preventScroll:true});
+}
+function navigateToDate(key) {
+  if (!C.validDate(key)) return;
+  const next = C.parseDate(key);
+  if (next.getFullYear() !== view.getFullYear() || next.getMonth() !== view.getMonth()) {
+    view = next;
+    selected = key;
+    render();
+  } else selectDate(key);
+  focusSelectedDate();
+}
+function focusAgenda() {
+  (document.querySelector('#agenda-list .event-open') || $('add-day')).focus();
+}
+document.addEventListener('keydown', event => {
+  if (!authenticated || mobileLayout.matches || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]')) return;
+  const target = event.target;
+  if (target.closest('input,textarea,select,[contenteditable="true"]')) return;
+  const inCalendar = target === document.body || Boolean(target.closest('.calendar'));
+  const inAgenda = Boolean(target.closest('.agenda'));
+  if (!inCalendar && !inAgenda) return;
+  if (event.shiftKey && ['ArrowLeft','ArrowRight'].includes(event.key)) {
+    event.preventDefault();
+    navigateToDate(C.shiftMonth(selected,event.key === 'ArrowLeft' ? -1 : 1));
+    return;
+  }
+  if (event.key === '?') { event.preventDefault(); $('keyboard-help').showModal(); return; }
+  if (event.shiftKey) return;
+  const offsets = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7};
+  if (inCalendar && event.key in offsets) {
+    event.preventDefault();
+    navigateToDate(C.shiftDate(selected,offsets[event.key]));
+  } else if (inAgenda && ['ArrowUp','ArrowDown'].includes(event.key)) {
+    const buttons = [...document.querySelectorAll('#agenda-list .event-open')];
+    const index = buttons.indexOf(target);
+    if (buttons.length) {
+      event.preventDefault();
+      buttons[Math.max(0,Math.min(buttons.length - 1,index + (event.key === 'ArrowUp' ? -1 : 1)))].focus();
+    }
+  } else if (event.key === 'Enter' && target.matches('.date-cell')) {
+    event.preventDefault(); focusAgenda();
+  } else if (event.key === 'Escape' && inAgenda) {
+    event.preventDefault(); focusSelectedDate();
+  } else if (event.key.toLowerCase() === 'm' && inAgenda && target.matches('.event-open')) {
+    const item = events.find(item => item.id === target.dataset.eventId);
+    if (item) { event.preventDefault(); openEditor(item,true); }
+  } else if (event.key.toLowerCase() === 'n') {
+    event.preventDefault(); openEditor();
+  } else if (event.key.toLowerCase() === 't') {
+    event.preventDefault(); navigateToDate(C.dateKey(new Date()));
+  } else if (event.key === 'F6') {
+    event.preventDefault(); inAgenda ? focusSelectedDate() : focusAgenda();
+  }
+});
+$('show-keyboard-help').addEventListener('click', () => $('keyboard-help').showModal());
+$('close-keyboard-help').addEventListener('click', () => $('keyboard-help').close());
+window.addEventListener('beforeunload', event => { if ($('editor').open && formState() !== editorSnapshot) { event.preventDefault(); event.returnValue = ''; } });
+syncNoteLayout();
+render();
+new ResizeObserver(fitMobileWeeks).observe($('weeks'));
+mobileLayout.addEventListener('change',fitMobileWeeks);
+
+async function checkSession() {
+  $('auth-submit').disabled = true;
+  try {
+    const session = await CalendarStore.request('session');
+    if (session.authenticated) await signedIn(session);
+    else { authenticated = false; if (!$('auth-dialog').open) $('auth-dialog').showModal(); }
+    $('auth-error').textContent = session.accountRequired ? '管理者によるアカウント作成が必要です。database/README.mdの手順をご確認ください。' : '';
+    $('auth-submit').disabled = !!session.accountRequired;
+  } catch (error) {
+    $('auth-error').textContent = error.message;
+    if (!$('auth-dialog').open) $('auth-dialog').showModal();
+  }
+}
+async function signedIn(session) {
+  authenticated = true;
+  $('account-user').textContent = session.username;
+  document.querySelector('.workspace').hidden = false;
+  $('auth-dialog').close();
+  $('auth-password').value = '';
+  await loadEvents(true);
+}
+async function handleAuthError(error) {
+  if (error.status !== 401 && error.status !== 403) return;
+  authenticated = false;
+  await checkSession();
+}
+$('auth-dialog').addEventListener('cancel', event => event.preventDefault());
+$('auth-retry').addEventListener('click',checkSession);
+$('auth-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if ($('auth-submit').disabled) return;
+  $('auth-submit').disabled = true;
+  try {
+    const session = await CalendarStore.request('login',{username:$('auth-user').value,password:$('auth-password').value});
+    await signedIn(session);
+  } catch (error) { $('auth-error').textContent = error.message; }
+  finally { $('auth-submit').disabled = false; }
+});
+$('account').addEventListener('click', () => { $('account-message').textContent = ''; $('account-dialog').showModal(); });
+$('close-account').addEventListener('click', () => $('account-dialog').close());
+$('refresh').addEventListener('click', () => loadEvents(true));
+window.addEventListener('focus', () => { if (Date.now() - lastRefresh > 15000) loadEvents(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastRefresh > 15000) loadEvents(); });
+$('logout').addEventListener('click', async () => {
+  try {
+    await CalendarStore.request('logout',{});
+    authenticated = false;
+    events = [];
+    revision = null;
+    render();
+    document.querySelector('.workspace').hidden = true;
+    $('account-dialog').close();
+    await checkSession();
+  } catch (error) { $('account-message').textContent = error.message; await handleAuthError(error); }
+});
+$('password-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if ($('new-password').value !== $('confirm-password').value) { $('account-message').textContent = '確認用パスワードが一致しません。'; return; }
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    await CalendarStore.request('password',{current:$('current-password').value,password:$('new-password').value});
+    $('password-form').reset();
+    $('account-message').textContent = 'パスワードを変更しました。他の端末は再ログインが必要です。';
+  } catch (error) { $('account-message').textContent = error.message; await handleAuthError(error); }
+  finally { button.disabled = false; }
+});
+function downloadEvents(items, name) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(items,null,2)],{type:'application/json'}));
+  const anchor = element('a');
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url),1000);
+}
+function readLegacy() {
+  const data = JSON.parse(localStorage.getItem(storageKey) || '[]');
+  if (!Array.isArray(data)) throw new Error('旧データの形式が不正です。');
+  return data.map(C.normalize);
+}
+$('legacy-export').addEventListener('click', () => {
+  try { downloadEvents(readLegacy(),'calendar-legacy.json'); }
+  catch { $('auth-error').textContent = '旧データを読み込めませんでした。以前利用していたURL・ブラウザーでお試しください。'; }
+});
+$('export-events').addEventListener('click', async () => {
+  try {
+    const result = await CalendarStore.request('events');
+    downloadEvents(result.events,`calendar-${C.dateKey(new Date())}.json`);
+  } catch (error) { $('account-message').textContent = error.message; await handleAuthError(error); }
+});
+let importing = false;
+async function importEvents(items) {
+  if (importing) return;
+  if (!Array.isArray(items)) throw new Error('予定の配列を含むJSONファイルを選択してください。');
+  const normalized = items.map(C.normalize);
+  if (!normalized.length) { $('account-message').textContent = '取り込む予定はありません。'; return; }
+  if (!confirm(`${normalized.length}件をこのブラウザーへ追加します。同じIDの予定は上書きせずスキップします。よろしいですか？`)) return;
+  importing = true;
+  $('account-dialog').inert = true;
+  let added = 0;
+  let skipped = 0;
+  try {
+    for (let index = 0; index < normalized.length; index += 10) {
+      const result = await CalendarStore.request('import',{events:normalized.slice(index,index + 10)});
+      added += result.added;
+      skipped += result.skipped;
+    }
+    $('account-message').textContent = `${added}件を追加、${skipped}件は既存のためスキップしました。旧データは削除していません。`;
+    await loadEvents(true);
+  } catch (error) {
+    $('account-message').textContent = `${added}件を追加済みです。${error.message} 同じファイルで再試行できます。`;
+    await handleAuthError(error);
+  } finally { importing = false; $('account-dialog').inert = false; }
+}
+$('import-local').addEventListener('click', async () => { try { await importEvents(readLegacy()); } catch (error) { $('account-message').textContent = error.message; } });
+$('import-file').addEventListener('change', async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 10485760) throw new Error('ファイルは10MB以下にしてください。');
+    await importEvents(JSON.parse(await file.text()));
+  } catch (error) { $('account-message').textContent = error.message; }
+  finally { event.target.value = ''; }
+});
+checkSession();
