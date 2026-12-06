@@ -4,18 +4,14 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   pages: write
-  id-token: write
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
-  deploy:
+  publish:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,9 +19,19 @@ jobs:
           node-version: '22'
       - run: node --test tests/calendar.test.cjs tests/demo.test.cjs
       - run: node scripts/build-demo.mjs
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: demo-build/public_html
-      - uses: actions/deploy-pages@v4
-        id: deployment
+      - name: Publish static files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git clone --branch gh-pages --single-branch "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" pages-publish
+          cp demo-build/public_html/* pages-publish/
+          cp demo-build/public_html/.nojekyll pages-publish/
+          cd pages-publish
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html app.js calendar-core.js store.js style.css todos.js .nojekyll
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish demo from ${GITHUB_SHA}"
+            git push origin gh-pages
+          fi
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/pages/builds"
