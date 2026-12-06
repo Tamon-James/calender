@@ -1,5 +1,15 @@
 # 個人用カレンダー
 
+## 操作デモ（GitHub Pages）
+
+[ブラウザーで試す](https://tamon-james.github.io/calender/)
+
+ログイン・PHP・DB設定なしで、サンプル予定と日別Todoを操作できます。入力内容は閲覧者のブラウザー内だけに保存され、端末間の同期はありません。「デモ」→「サンプルに戻す」で初期状態へ戻せます。
+
+mainへのpushでGitHub Actionsが静的デモを生成・公開します。公開対象は demo-build/public_html のHTML・CSS・JavaScriptのみです。通常の public_html/store.js とPHP/MySQL版の動作は変更しません。ローカルでの生成は node scripts/build-demo.mjs、テストは node --test tests/calendar.test.cjs tests/demo.test.cjs です。
+
+[GitHub公式：Pagesのカスタムワークフロー](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+
 ## 要件・実装範囲
 
 - ヘッダー・ロゴ・キャッチコピー・フッターを設けず、月移動・今日・追加・設定・再読込を中心に表示します。
