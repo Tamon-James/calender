@@ -1,0 +1,11 @@
+import {spawn} from 'node:child_process';
+import {existsSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+const php = process.env.PHP_BINARY || (process.platform === 'win32' && existsSync('C:/xampp/php/php.exe') ? 'C:/xampp/php/php.exe' : 'php');
+const port = process.env.PORT || '8000';
+if (!/^\d{2,5}$/.test(port) || Number(port) > 65535) throw new Error('PORT is invalid');
+const child = spawn(php,['-S',`127.0.0.1:${port}`,'-t',fileURLToPath(new URL('./public_html',import.meta.url))],{stdio:'inherit',windowsHide:true});
+child.on('error',error => { console.error(`PHPを起動できません。PHP_BINARYを設定してください。${error.message}`); process.exitCode = 1; });
+child.on('exit',code => { process.exitCode = code || 0; });
+process.on('SIGINT',() => child.kill());
+process.on('SIGTERM',() => child.kill());

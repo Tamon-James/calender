@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>カレンダー</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="calendar-core.js" defer></script>
+  <script src="store.js" defer></script>
+  <script src="app.js" defer></script>
+  <script src="todos.js" defer></script>
+</head>
+<body>
+  <main class="workspace" hidden>
+    <section class="calendar" aria-label="月カレンダー">
+      <div class="calendar-toolbar">
+        <div class="month-navigation"><button id="prev" aria-label="前の月">‹</button><h1 id="month-title" aria-live="polite"></h1><button id="next" aria-label="次の月">›</button></div>
+        <div class="toolbar-actions"><button id="account" aria-label="アカウントとデータ" title="アカウントとデータ">設定</button><button id="refresh" aria-label="予定を再読込" title="予定を再読込">↻</button><button id="show-keyboard-help" aria-label="キーボード操作" title="キーボード操作 (?)">?</button><button id="today">今日</button><button class="primary" id="add">＋<span> 予定</span></button></div>
+      </div>
+      <div class="weekdays" aria-hidden="true"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
+      <div id="weeks" class="weeks"></div>
+    </section>
+    <aside class="agenda" aria-label="選択した日の予定"><div class="agenda-heading"><h2 id="selected-title"></h2><button id="add-day" aria-label="選択した日に予定を追加">＋</button><button id="close-agenda" aria-label="予定一覧を閉じる">×</button></div><div class="day-content"><section class="todo-section" aria-labelledby="todo-heading"><h3 id="todo-heading">Todo</h3><form id="todo-form"><input id="todo-input" aria-label="選択日のTodo" placeholder="やることを追加" maxlength="200" required autocomplete="off"><button type="submit">追加</button></form><p id="todo-error" role="status"></p><div id="todo-list"></div></section><h3 class="day-section-title">予定</h3><div id="agenda-list"></div></div></aside>
+  </main>
+  <p id="status" role="status" hidden></p>
+  <dialog id="auth-dialog" aria-labelledby="auth-title"><form id="auth-form"><h1 id="auth-title">ログイン</h1><label>ユーザー名<input id="auth-user" autocomplete="username" required maxlength="64"></label><label>パスワード<input id="auth-password" type="password" autocomplete="current-password" required maxlength="72"></label><p id="auth-error" role="alert"></p><button id="auth-submit" class="primary" type="submit">ログイン</button><button id="auth-retry" type="button">接続を再確認</button><button id="legacy-export" type="button">旧ブラウザー予定を書き出す</button></form></dialog>
+  <dialog id="account-dialog" aria-labelledby="account-title"><div class="editor-toolbar"><h2 id="account-title">アカウントとデータ</h2><button id="close-account">閉じる</button></div><div class="account-body"><p id="account-user"></p><div class="account-actions"><button id="export-events">予定をJSONで書き出す</button><button id="import-local">旧ブラウザー予定を取り込む</button><label class="file-label">JSONファイルを取り込む<input id="import-file" type="file" accept="application/json,.json"></label></div><form id="password-form"><h3>パスワード変更</h3><label>現在のパスワード<input id="current-password" type="password" autocomplete="current-password" required maxlength="72"></label><label>新しいパスワード<input id="new-password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"></label><label>新しいパスワード（確認）<input id="confirm-password" type="password" autocomplete="new-password" required maxlength="72"></label><button type="submit">パスワードを変更</button></form><p id="account-message" role="status"></p><button id="logout">ログアウト</button></div></dialog>
+  <dialog id="keyboard-help" aria-labelledby="keyboard-help-title"><div class="editor-toolbar"><h2 id="keyboard-help-title">キーボード操作</h2><button id="close-keyboard-help">閉じる</button></div><div class="details-body"><p>カレンダーにフォーカスがあるとき</p><dl><dt>← / →</dt><dd>前日 / 翌日</dd><dt>↑ / ↓</dt><dd>前週 / 翌週</dd><dt>Shift + ← / →</dt><dd>前月 / 翌月（一覧でも使用可）</dd><dt>Enter</dt><dd>選択日の予定一覧へ</dd><dt>M</dt><dd>一覧で選択中の予定のメモを直接開く</dd><dt>Alt + M</dt><dd>編集画面でメモ欄へ移動</dd><dt>N / T</dt><dd>予定を追加 / 今日へ</dd><dt>F6</dt><dd>カレンダーと一覧を切り替え</dd><dt>?</dt><dd>この操作一覧を表示</dd></dl><p>予定一覧では ↑ / ↓ で予定を選び、Enterで編集、Escでカレンダーへ戻ります。Tab / Shift + Tabでも各操作へ移動できます。</p><p>編集中はCtrl / ⌘ + Sで保存、Escで閉じます。メモのTab字下げはCtrl / ⌘ + Mで切り替えられ、OFFにするとTabで次の操作へ移動できます。入力中は日付移動ショートカットが無効になります。</p></div></dialog>
+  <dialog id="details" aria-labelledby="details-title"><div class="editor-toolbar"><button id="close-details" type="button">閉じる</button><h2>予定の詳細</h2><button id="edit-details" type="button">編集</button></div><div class="details-body"><h3 id="details-title"></h3><p id="details-date"></p><p id="details-time"></p><pre id="details-note"></pre><div id="details-links"></div></div></dialog>
+  <dialog id="editor">
+    <form id="event-form">
+      <div class="editor-toolbar"><button type="button" id="cancel">キャンセル</button><h2 id="editor-title">新規予定</h2><button class="primary" type="submit">保存</button></div>
+      <div class="editor-body">
+        <label class="title-field"><span class="sr-only">予定名</span><input id="event-title" maxlength="160" placeholder="タイトル（任意）" autocomplete="off"></label>
+        <div class="color-field"><span id="color-label">予定の色</span><div id="colors" role="group" aria-labelledby="color-label"></div><label class="custom-color" title="自由に色を選択"><span class="sr-only">カスタムカラー</span><input id="event-color" type="color" value="#00bdd2"></label></div>
+        <div class="date-fields">
+          <label class="all-day-row" for="all-day">終日<input type="checkbox" id="all-day" role="switch" checked></label>
+          <div class="date-row"><label for="event-date">開始</label><input id="event-date" aria-label="開始日" type="date" required min="1900-01-01" max="2100-12-31"><input id="event-time" aria-label="開始時刻" type="time" value="09:00" hidden></div>
+          <div class="date-row"><label for="event-end-date">終了</label><input id="event-end-date" aria-label="終了日" type="date" required min="1900-01-01" max="2100-12-31"><input id="event-end-time" aria-label="終了時刻（任意）" type="time" hidden></div>
+        </div>
+        <section class="links-section" aria-label="添付URL"><div class="section-heading"><h3>URL</h3><button id="add-link" type="button">＋ 追加</button></div><div id="link-fields"></div></section>
+        <section class="notes-section" aria-label="メモ編集"><div class="code-toolbar"><label for="event-note">メモ</label><span>plain text</span><button id="expand-note" type="button" aria-pressed="false">拡大</button></div><div class="code-editor"><div class="gutter" aria-hidden="true"><div id="line-numbers">1</div></div><textarea id="event-note" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-describedby="editor-help" placeholder="メモを入力"></textarea></div><div class="code-status"><span id="cursor-position">行 1, 列 1</span><span id="editor-help">Alt M: メモ · Tab: 字下げ · Ctrl/⌘ S: 保存</span><button type="button" id="indent-toggle" aria-pressed="true" title="Tabキーをフォーカス移動に切り替え">Tab字下げ ON</button></div></section>
+        <p id="form-error" role="alert" hidden></p>
+        <button type="button" id="delete" class="danger" hidden>この予定を削除</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
