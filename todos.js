@@ -17,17 +17,18 @@ window.CalendarTodos = (() => {
       const check = element('input');
       check.type = 'checkbox';
       check.checked = item.done;
-      check.disabled = busy;
+      check.disabled = busy || companionRole;
       check.addEventListener('change', () => save({...item,done:check.checked},false,item.id));
       const remove = element('button','','×');
       remove.type = 'button';
+      remove.hidden = companionRole;
       remove.disabled = busy;
       remove.setAttribute('aria-label',`${item.title}を削除`);
       remove.addEventListener('click', () => {
         if (confirm(`「${item.title}」を削除しますか？`)) save(item,true);
       });
       row.dataset.todoId = item.id;
-      label.append(check,element('span','',item.title));
+      label.append(check,element('span','',item.title + (Number(item.creatorId) === 2 ? '（ちょうちん）' : '')));
       row.append(label,remove);
       list.append(row);
     }
@@ -48,6 +49,7 @@ window.CalendarTodos = (() => {
       message.textContent = '';
     } catch (error) {
       if (request === sequence) message.textContent = error.message;
+      await handleAuthError(error);
     }
   }
   async function save(item,deleting = false,focusId = null) {
