@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/validation.php';
+require_once __DIR__ . '/companion-auth.php';
 
 function respond(array $data, int $status = 200): never
 {
@@ -45,6 +46,7 @@ function start_session(): void
         session_regenerate_id(true);
     }
     $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+    if (companion_enabled() && empty($_SESSION['user_id'])) restore_remember();
 }
 
 function body(): array
@@ -72,7 +74,21 @@ function owner(): ?array
     $query = db()->prepare('SELECT * FROM calendar_users WHERE id = ?');
     $query->execute([$_SESSION['user_id']]);
     $user = $query->fetch();
-    if (!$user || (int) $user['session_version'] !== ($_SESSION['session_version'] ?? 0)) { unset($_SESSION['user_id']); return null; }
+    if (!$user || (int) $user['session_version'] !== ($_SESSION['session_version'] ?? 0) || (!companion_enabled() && (int) $user['id'] !== 1)) {
+        if (companion_enabled()) forget_browser();
+        $_SESSION = ['csrf' => bin2hex(random_bytes(32))];
+        session_regenerate_id(true);
+        return null;
+    }
+    if (companion_enabled() && (int) $user['id'] !== 1) {
+        $valid = (int) $user['id'] === 2 && (bool) $user['companion_enabled'];
+        if (isset($_SESSION['remember_selector'])) {
+            $q = db()->prepare('SELECT expires_at FROM calendar_remember_tokens WHERE selector = ? AND user_id = ? AND session_version = ?');
+            $q->execute([$_SESSION['remember_selector'], $user['id'], $user['session_version']]);
+            $valid = $valid && (int) $q->fetchColumn() > time() && !empty($_COOKIE['calendar_remember']);
+        }
+        if (!$valid) { forget_browser(); $_SESSION = ['csrf' => bin2hex(random_bytes(32))]; session_regenerate_id(true); return null; }
+    }
     $_SESSION['last_seen'] = time();
     return $user;
 }

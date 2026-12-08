@@ -16,7 +16,7 @@ try {
     $user = owner();
     if ($action === 'session' && $method === 'GET') {
         $exists = (bool) db()->query('SELECT id FROM calendar_users WHERE id = 1')->fetch();
-        respond(['authenticated' => $user !== null, 'username' => $user['username'] ?? null, 'accountRequired' => !$exists, 'csrf' => $_SESSION['csrf']]);
+        respond(['authenticated' => $user !== null, 'username' => $user['username'] ?? null, 'accountRequired' => !$exists, 'companionPrototype' => companion_enabled(), 'role' => $user && (int) $user['id'] === 2 ? 'companion' : 'owner', 'csrf' => $_SESSION['csrf']]);
     }
     if ($method === 'POST') { check_csrf(); $input = body(); }
     if ($action === 'login' && $method === 'POST') {
@@ -24,21 +24,29 @@ try {
         $username = $input['username'] ?? '';
         $password = $input['password'] ?? '';
         if (!is_string($username) || !is_string($password) || strlen($username) > 64 || strlen($password) > 72) respond(['error' => 'ユーザー名またはパスワードが違います。'], 401);
-        $record = db()->query('SELECT * FROM calendar_users WHERE id = 1')->fetch();
+        $query = db()->prepare(companion_enabled() ? 'SELECT * FROM calendar_users WHERE username = ? AND (id = 1 OR (id = 2 AND companion_enabled = 1))' : 'SELECT * FROM calendar_users WHERE username = ? AND id = 1');
+        $query->execute([$username]);
+        $record = $query->fetch();
         $dummy = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
         $valid = password_verify($password, $record['password_hash'] ?? $dummy);
         if (!$record || !$valid || !hash_equals($record['username'], $username)) respond(['error' => 'ユーザー名またはパスワードが違います。'], 401);
         if (password_needs_rehash($record['password_hash'], PASSWORD_DEFAULT)) {
-            $query = db()->prepare('UPDATE calendar_users SET password_hash = ? WHERE id = 1 AND password_hash = ?');
-            $query->execute([password_hash($password, PASSWORD_DEFAULT), $record['password_hash']]);
+            $query = db()->prepare('UPDATE calendar_users SET password_hash = ? WHERE id = ? AND password_hash = ?');
+            $query->execute([password_hash($password, PASSWORD_DEFAULT), $record['id'], $record['password_hash']]);
         }
+        $remember = companion_enabled() && (int) $record['id'] === 2 && ($input['remember'] ?? false) === true;
+        if ($remember && (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off')) respond(['error' => 'ログイン維持にはHTTPSが必要です。'], 400);
+        if (companion_enabled()) forget_browser();
         authenticate($record);
-        respond(['authenticated' => true, 'username' => $record['username'], 'csrf' => $_SESSION['csrf']]);
+        if ($remember) issue_remember($record);
+        respond(['authenticated' => true, 'username' => $record['username'], 'companionPrototype' => companion_enabled(), 'role' => (int) $record['id'] === 2 ? 'companion' : 'owner', 'csrf' => $_SESSION['csrf']]);
     }
     if (!$user) respond(['error' => 'ログインが必要です。'], 401);
     $userId = (int) $user['id'];
+    if (companion_enabled()) require $privateRoot . '/app/companion.php';
     require $privateRoot . '/app/todos.php';
     if ($action === 'logout' && $method === 'POST') {
+        if (companion_enabled()) forget_browser();
         $_SESSION = [];
         session_regenerate_id(true);
         $_SESSION['csrf'] = bin2hex(random_bytes(32));

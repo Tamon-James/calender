@@ -1,3 +1,5 @@
+let companionRole = false;
+let companionPrototype = false;
 const $ = id => document.getElementById(id);
 const C = CalendarCore;
 const storageKey = 'yohaku-calendar-v1';
@@ -182,7 +184,8 @@ function renderAgenda() {
 }
 function openDetails(item) {
   detailId = item.id;
-  $('details-title').textContent = item.title || 'タイトルなし';
+  $('edit-details').hidden = companionRole;
+  $('details-title').textContent = (item.title || 'タイトルなし') + (Number(item.creatorId) === 2 ? '（ちょうちん）' : '');
   $('details-title').style.borderLeftColor = item.color;
   $('details-date').textContent = eventRange(item);
   $('details-time').textContent = timeDescription(item);
@@ -260,6 +263,7 @@ function formState() {
   return JSON.stringify({values:[...$('event-form').querySelectorAll('input,textarea')].map(input => input.type === 'checkbox' ? input.checked : input.value)});
 }
 function openEditor(item, focusNote = false) {
+  if (companionRole && item) { openDetails(item); return; }
   if (!authenticated || saving) return;
   editing = item?.id || null;
   editingVersion = item?.version || 0;
@@ -439,8 +443,17 @@ async function checkSession() {
   $('auth-submit').disabled = true;
   try {
     const session = await CalendarStore.request('session');
+    $('auth-remember-label').hidden = !session.companionPrototype;
     if (session.authenticated) await signedIn(session);
-    else { authenticated = false; if (!$('auth-dialog').open) $('auth-dialog').showModal(); }
+    else {
+      authenticated = false;
+      events = [];
+      revision = null;
+      for (const id of ['editor','details','account-dialog']) $(id).close();
+      render();
+      document.querySelector('.workspace').hidden = true;
+      if (!$('auth-dialog').open) $('auth-dialog').showModal();
+    }
     $('auth-error').textContent = session.accountRequired ? '管理者によるアカウント作成が必要です。database/README.mdの手順をご確認ください。' : '';
     $('auth-submit').disabled = !!session.accountRequired;
   } catch (error) {
@@ -450,6 +463,13 @@ async function checkSession() {
 }
 async function signedIn(session) {
   authenticated = true;
+  companionRole = session.role === 'companion';
+  companionPrototype = !!session.companionPrototype;
+  document.querySelector('.account-actions').hidden = companionRole;
+  $('password-form').hidden = companionRole || $('account').dataset.demo === 'true';
+  $('legacy-export').hidden = companionRole;
+  $('companion-admin').hidden = !companionPrototype || companionRole;
+  $('auth-remember').checked = false;
   $('account-user').textContent = session.username;
   document.querySelector('.workspace').hidden = false;
   $('auth-dialog').close();
@@ -468,7 +488,7 @@ $('auth-form').addEventListener('submit', async event => {
   if ($('auth-submit').disabled) return;
   $('auth-submit').disabled = true;
   try {
-    const session = await CalendarStore.request('login',{username:$('auth-user').value,password:$('auth-password').value});
+    const session = await CalendarStore.request('login',{username:$('auth-user').value,password:$('auth-password').value,remember:$('auth-remember').checked});
     await signedIn(session);
   } catch (error) { $('auth-error').textContent = error.message; }
   finally { $('auth-submit').disabled = false; }
@@ -503,6 +523,7 @@ $('password-form').addEventListener('submit', async event => {
   finally { button.disabled = false; }
 });
 function downloadEvents(items, name) {
+  if (companionRole) throw new Error('専用アカウントでは出力できません。');
   const url = URL.createObjectURL(new Blob([JSON.stringify(items,null,2)],{type:'application/json'}));
   const anchor = element('a');
   anchor.href = url;
@@ -521,7 +542,7 @@ $('legacy-export').addEventListener('click', () => {
 });
 $('export-events').addEventListener('click', async () => {
   try {
-    const result = await CalendarStore.request('events');
+    const result = await CalendarStore.request(companionPrototype ? 'export' : 'events');
     downloadEvents(result.events,`calendar-${C.dateKey(new Date())}.json`);
   } catch (error) { $('account-message').textContent = error.message; await handleAuthError(error); }
 });
@@ -560,3 +581,48 @@ $('import-file').addEventListener('change', async event => {
   finally { event.target.value = ''; }
 });
 checkSession();
+
+async function companionStatus() {
+  const result = await CalendarStore.request('companion-status');
+  $('companion-status').textContent = result.account ? result.account.username + (Number(result.account.companion_enabled) ? '：有効' : '：解除済み') : '未作成';
+  $('companion-form').hidden = !!result.account;
+  $('companion-revoke').disabled = !result.account || !Number(result.account.companion_enabled);
+}
+$('account').addEventListener('click', async () => {
+  if (companionPrototype && !companionRole) try { await companionStatus(); } catch (error) { $('account-message').textContent = error.message; }
+});
+$('companion-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  try {
+    await CalendarStore.request('companion-create',{username:$('companion-name').value,password:$('companion-password').value});
+    $('companion-form').reset();
+    await companionStatus();
+    $('account-message').textContent = '専用アカウントを作成しました。共有対象を選択してください。';
+  } catch (error) { $('account-message').textContent = error.message; }
+  finally { $('companion-password').value = ''; }
+});
+$('companion-revoke').addEventListener('click', async () => {
+  if (!confirm('専用アクセスを解除します。ログイン中の専用セッションも次のリクエストで失効します。')) return;
+  try { await CalendarStore.request('companion-revoke',{}); await companionStatus(); }
+  catch (error) { $('account-message').textContent = error.message; }
+});
+$('sharing-load').addEventListener('click', async () => {
+  try {
+    const result = await CalendarStore.request('sharing');
+    $('sharing-list').replaceChildren();
+    for (const [kind,items] of [['event',result.events],['todo',result.todos]]) for (const item of items) {
+      const label = element('label');
+      const check = element('input');
+      check.type = 'checkbox';
+      check.checked = !!Number(item.shared);
+      label.append(check,document.createTextNode(item.date + ' ' + (kind === 'event' ? '予定' : 'Todo') + ' ' + (item.title || 'タイトルなし') + (Number(item.creatorId) === 2 ? '（ちょうちん）' : '')));
+      check.addEventListener('change', async () => {
+        check.disabled = true;
+        try { await CalendarStore.request('share',{kind,id:item.id,shared:check.checked}); }
+        catch (error) { check.checked = !check.checked; $('account-message').textContent = error.message; }
+        finally { check.disabled = false; }
+      });
+      $('sharing-list').append(label);
+    }
+  } catch (error) { $('account-message').textContent = error.message; }
+});
