@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 $isCompanion = $userId === 2;
-if ($isCompanion && !in_array($action, ['session', 'events', 'todos', 'save', 'todo-save', 'logout'], true)) respond(['error' => '専用アカウントでは許可されていない操作です。'], 403);
+if ($isCompanion && !in_array($action, ['session', 'events', 'todos', 'save', 'todo-save', 'companion-preview', 'companion-add', 'companion-result', 'logout'], true)) respond(['error' => '専用アカウントでは許可されていない操作です。'], 403);
 
 if (!$isCompanion && $action === 'companion-status' && $method === 'GET') {
     $record = db()->query('SELECT username, companion_enabled FROM calendar_users WHERE id = 2')->fetch();
@@ -22,10 +22,20 @@ if (!$isCompanion && $action === 'companion-create' && $method === 'POST') {
     $pdo->commit();
     respond(['ok' => true]);
 }
-if (!$isCompanion && $action === 'companion-revoke' && $method === 'POST') {
+if (!$isCompanion && $method === 'POST' && in_array($action, ['companion-revoke', 'companion-enable', 'companion-password'], true)) {
     $pdo = db();
     $pdo->beginTransaction();
-    $pdo->exec('UPDATE calendar_users SET companion_enabled = 0, session_version = session_version + 1 WHERE id = 2');
+    $record = $pdo->query('SELECT companion_enabled FROM calendar_users WHERE id = 2 FOR UPDATE')->fetch();
+    if (!$record) { $pdo->rollBack(); respond(['error' => '専用アカウントは未作成です。'], 404); }
+    if ($action === 'companion-password') {
+        $password = $input['password'] ?? null;
+        if (!is_string($password) || strlen($password) < 12 || strlen($password) > 72 || str_contains($password, chr(0))) throw new InvalidArgumentException('新しい専用パスワードは12〜72バイトで入力してください。');
+        $pdo->prepare('UPDATE calendar_users SET password_hash = ?, session_version = session_version + 1 WHERE id = 2')->execute([password_hash($password, PASSWORD_DEFAULT)]);
+    } else {
+        $enabled = $action === 'companion-enable';
+        if ((bool) $record['companion_enabled'] === $enabled) { $pdo->rollBack(); respond(['error' => '状態が変わりました。設定を開き直してください。'], 409); }
+        $pdo->prepare('UPDATE calendar_users SET companion_enabled = ?, session_version = session_version + 1 WHERE id = 2')->execute([(int) $enabled]);
+    }
     $pdo->exec('DELETE FROM calendar_remember_tokens WHERE user_id = 2');
     $pdo->commit();
     respond(['ok' => true]);
@@ -68,31 +78,9 @@ if ($isCompanion && $method === 'GET' && $action === 'todos') {
     unset($item);
     respond(['todos' => $items]);
 }
-if ($isCompanion && $method === 'POST' && in_array($action, ['save', 'todo-save'], true)) {
-    if (($input['version'] ?? null) !== 0) respond(['error' => '専用アカウントは新規追加のみ可能です。'], 403);
-    $pdo = db();
-    $pdo->beginTransaction();
-    $record = $pdo->query('SELECT * FROM calendar_users WHERE id = 2 FOR UPDATE')->fetch();
-    if (!$record['companion_enabled'] || (int) $record['session_version'] !== $_SESSION['session_version']) { $pdo->rollBack(); respond(['error' => '専用アクセスは解除されています。'], 401); }
-    $pdo->query('SELECT id FROM calendar_users WHERE id = 1 FOR UPDATE');
-    $table = $action === 'save' ? 'calendar_events' : 'calendar_todos';
-    $item = $action === 'save' ? calendar_event($input['event'] ?? null) : $input;
-    $id = $item['id'] ?? null;
-    if (!is_string($id) || !preg_match('/^[a-zA-Z0-9_-]{1,64}$/D', $id)) throw new InvalidArgumentException('IDが不正です。');
-    $query = $pdo->prepare("SELECT id FROM $table WHERE user_id = 1 AND id = ?");
-    $query->execute([$id]);
-    if ($query->fetch()) { $pdo->rollBack(); respond(['error' => 'このIDでは追加できません。新しいIDを使用してください。'], 403); }
-    if ($action === 'save') {
-        insert_event($item, 1);
-        $item['version'] = 1;
-        $item['creatorId'] = 2;
-    } else {
-        if (!is_string($item['title'] ?? null) || trim($item['title']) === '' || mb_strlen($item['title']) > 200 || !is_string($item['date'] ?? null) || !calendar_date($item['date']) || ($item['done'] ?? null) !== false) throw new InvalidArgumentException('Todoのタイトル・日付を確認してください。追加時は未完了です。');
-        $pdo->prepare('INSERT INTO calendar_todos (user_id, id, todo_date, title, done) VALUES (1, ?, ?, ?, 0)')->execute([$id, $item['date'], trim($item['title'])]);
-    }
-    $pdo->prepare("UPDATE $table SET shared = 1, created_by = 2 WHERE user_id = 1 AND id = ?")->execute([$id]);
-    $pdo->exec('UPDATE calendar_users SET revision = revision + 1 WHERE id = 1');
-    $pdo->commit();
-    respond($action === 'save' ? ['event' => $item] : ['ok' => true]);
+if (in_array($action, ['companion-preview', 'companion-add', 'companion-result'], true) && !$isCompanion) {
+    respond(['error' => '専用アカウントでのみ利用できます。'], 403);
 }
-if ($isCompanion && $action !== 'logout') respond(['error' => '許可されていない操作です。'], 403);
+if ($isCompanion && $action !== 'logout') {
+    require __DIR__ . '/companion-requests.php';
+}

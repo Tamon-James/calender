@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 const root = new URL('../',import.meta.url);
 const output = new URL('demo-build/public_html/',root);
 await mkdir(output,{recursive:true});
-for (const name of ['calendar-core.js','app.js','todos.js','style.css']) await copyFile(new URL(`public_html/${name}`,root),new URL(name,output));
+for (const name of ['calendar-core.js','app.js','todos.js','companion-batch.js','style.css']) await copyFile(new URL(`public_html/${name}`,root),new URL(name,output));
 await copyFile(new URL('demo/store.js',root),new URL('store.js',output));
 let html = await readFile(new URL('public_html/index.html',root),'utf8');
 html = html.replace('<title>カレンダー</title>','<title>カレンダー｜操作デモ</title>');

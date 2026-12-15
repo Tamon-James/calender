@@ -1,14 +1,56 @@
 <?php
 declare(strict_types=1);
+function todo_today(): string
+{
+    return (new DateTimeImmutable('today', new DateTimeZone('Asia/Tokyo')))->format('Y-m-d');
+}
+
+if ($method === 'POST' && in_array($action, ['todo-carry', 'todo-roll'], true)) {
+    if ($userId !== 1) respond(['error' => '本人のみ設定できます。'], 403);
+    if (!array_key_exists('todo_carry_from', $user)) respond(['error' => 'Todoの持ち越し設定にはDBの更新が必要です。'], 503);
+    if ($action === 'todo-carry' && !is_bool($input['enabled'] ?? null)) throw new InvalidArgumentException('持ち越しの設定が不正です。');
+    $pdo = db();
+    $pdo->beginTransaction();
+    $lock = $pdo->prepare('SELECT todo_carry_from FROM calendar_users WHERE id = ? FOR UPDATE');
+    $lock->execute([$userId]);
+    $from = $lock->fetchColumn();
+    $today = todo_today();
+    $next = $from;
+    $moved = 0;
+    if ($action === 'todo-carry') {
+        $next = $input['enabled'] ? ($from ?? $today) : null;
+    } elseif ($from !== null && $from < $today) {
+        $query = $pdo->prepare('UPDATE calendar_todos SET todo_date = ?, version = version + 1 WHERE user_id = ? AND done = 0 AND todo_date >= ? AND todo_date < ?');
+        $query->execute([$today, $userId, $from, $today]);
+        $moved = $query->rowCount();
+        $next = $today;
+    }
+    if ($from !== $next) {
+        $pdo->prepare('UPDATE calendar_users SET todo_carry_from = ? WHERE id = ?')->execute([$next, $userId]);
+    }
+    $pdo->commit();
+    respond(['carryEnabled' => $next !== null, 'moved' => $moved]);
+}
 if ($action === 'todos' && $method === 'GET') {
     $date = $_GET['date'] ?? '';
     if (!is_string($date) || !calendar_date($date)) throw new InvalidArgumentException('日付が不正です。');
-    $query = db()->prepare('SELECT id, todo_date AS date, title, done, version FROM calendar_todos WHERE user_id = ? AND todo_date = ? ORDER BY created_at, id');
+    $creator = companion_enabled() ? ', COALESCE(created_by, user_id) AS creatorId' : '';
+    $query = db()->prepare("SELECT id, todo_date AS date, title, done, version$creator FROM calendar_todos WHERE user_id = ? AND todo_date = ? ORDER BY created_at, id");
     $query->execute([$userId, $date]);
     $items = $query->fetchAll();
-    foreach ($items as &$item) { $item['done'] = (bool) $item['done']; $item['version'] = (int) $item['version']; }
+    foreach ($items as &$item) {
+        $item['done'] = (bool) $item['done'];
+        $item['version'] = (int) $item['version'];
+        if (isset($item['creatorId'])) $item['creatorId'] = (int) $item['creatorId'];
+    }
     unset($item);
-    respond(['todos' => $items]);
+    $result = ['todos' => $items];
+    if ($userId === 1 && array_key_exists('todo_carry_from', $user)) {
+        $from = $user['todo_carry_from'];
+        $result['carryEnabled'] = $from !== null;
+        $result['carryPending'] = $from !== null && $from < todo_today();
+    }
+    respond($result);
 }
 if (in_array($action, ['todo-save', 'todo-delete'], true) && $method === 'POST') {
     $id = $input['id'] ?? null;

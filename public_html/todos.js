@@ -7,6 +7,24 @@ window.CalendarTodos = (() => {
   const input = $('todo-input');
   const list = $('todo-list');
   const message = $('todo-error');
+  const carry = $('todo-carry');
+  const carrySettings = $('todo-carry-settings');
+  const carryStatus = $('todo-carry-status');
+  carry.addEventListener('change', async () => {
+    if (!authenticated || companionRole || carry.disabled) return;
+    const enabled = carry.checked;
+    carry.disabled = true;
+    carryStatus.textContent = '保存中…';
+    try {
+      const result = await CalendarStore.request('todo-carry',{enabled});
+      carry.checked = result.carryEnabled;
+      carryStatus.textContent = result.carryEnabled ? '持ち越しをオンにしました。' : '持ち越しをオフにしました。移動済みのTodoはそのままです。';
+    } catch (error) {
+      carry.checked = !enabled;
+      carryStatus.textContent = error.message;
+      await handleAuthError(error);
+    } finally { carry.disabled = false; }
+  });
   input.addEventListener('input', () => drafts.set(date,input.value));
   function paint() {
     list.replaceChildren();
@@ -38,12 +56,28 @@ window.CalendarTodos = (() => {
     date = nextDate;
     if (changed) { input.value = drafts.get(date) || ''; items = []; paint(); }
     const request = ++sequence;
+    if (!authenticated || companionRole) {
+      carrySettings.hidden = true;
+      carryStatus.textContent = '';
+      carry.checked = false;
+    }
     if (!authenticated) { items = []; paint(); return; }
     if (busy) return;
     message.textContent = '読込中…';
     try {
-      const result = await CalendarStore.request(`todos&date=${encodeURIComponent(date)}`);
+      const action = 'todos&date=' + encodeURIComponent(date);
+      let result = await CalendarStore.request(action);
       if (request !== sequence || !authenticated) return;
+      if (!companionRole && !carry.disabled) {
+        carrySettings.hidden = typeof result.carryEnabled !== 'boolean';
+        carry.checked = !!result.carryEnabled;
+      }
+      if (!companionRole && result.carryPending) {
+        await CalendarStore.request('todo-roll',{});
+        if (request !== sequence || !authenticated) return;
+        result = await CalendarStore.request(action);
+        if (request !== sequence || !authenticated) return;
+      }
       items = result.todos;
       paint();
       message.textContent = '';
@@ -88,5 +122,16 @@ window.CalendarTodos = (() => {
     save({id:crypto.randomUUID(),date,title:input.value,done:false,version:0});
   });
   load(selected);
-  return {load};
+  function clearDrafts() {
+    ++sequence;
+    drafts.clear();
+    input.value = '';
+    items = [];
+    message.textContent = '';
+    carrySettings.hidden = true;
+    carryStatus.textContent = '';
+    carry.checked = false;
+    paint();
+  }
+  return {load,clearDrafts};
 })();

@@ -65,7 +65,14 @@ function check_csrf(): void
 {
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
     if ($origin !== '' && !hash_equals(rtrim(config()['app_origin'], '/'), $origin)) respond(['error' => '送信元が一致しません。'], 403);
-    if (!hash_equals($_SESSION['csrf'], $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '')) respond(['error' => 'セッションを更新して再ログインしてください。'], 403);
+    $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+    if (hash_equals($_SESSION['csrf'], $token)) return;
+    $adding = in_array($_GET['action'] ?? '', ['save', 'todo-save', 'companion-preview', 'companion-add'], true);
+    if ($adding && $origin !== '' && ($_SESSION['user_id'] ?? null) === 2 && isset($_SESSION['restored_csrf_hash'])
+        && hash_equals($_SESSION['restored_csrf_hash'], hash('sha256', $token))) {
+        respond(['code' => 'companion_session_restored', 'error' => 'ログインを復元しました。まだ保存されていません。'], 403);
+    }
+    respond(['error' => 'セッションを更新して再ログインしてください。'], 403);
 }
 
 function owner(): ?array
@@ -125,7 +132,9 @@ function rate_limit(string $name): void
 
 function event_row(array $row): array
 {
-    return ['id' => $row['id'], 'title' => $row['title'], 'date' => $row['start_date'], 'endDate' => $row['end_date'], 'time' => $row['start_time'], 'endTime' => $row['end_time'], 'color' => $row['color'], 'note' => $row['note'], 'links' => json_decode($row['links_json'], true, 64, JSON_THROW_ON_ERROR), 'version' => (int) $row['version']];
+    $item = ['id' => $row['id'], 'title' => $row['title'], 'date' => $row['start_date'], 'endDate' => $row['end_date'], 'time' => $row['start_time'], 'endTime' => $row['end_time'], 'color' => $row['color'], 'note' => $row['note'], 'links' => json_decode($row['links_json'], true, 64, JSON_THROW_ON_ERROR), 'version' => (int) $row['version']];
+    if (companion_enabled() && isset($row['created_by'])) $item['creatorId'] = (int) $row['created_by'];
+    return $item;
 }
 
 function insert_event(array $item, int $userId): void

@@ -28,7 +28,7 @@ function issue_remember(array $user): void
     $selector = bin2hex(random_bytes(16));
     $token = bin2hex(random_bytes(32));
     $expires = time() + 2592000;
-    db()->prepare('INSERT INTO calendar_remember_tokens (selector, user_id, token_hash, session_version, expires_at) VALUES (?, ?, ?, ?, ?)')->execute([$selector, $user['id'], hash('sha256', $token), $user['session_version'], $expires]);
+    db()->prepare('INSERT INTO calendar_remember_tokens (selector, user_id, token_hash, session_version, expires_at, csrf_hash) VALUES (?, ?, ?, ?, ?, ?)')->execute([$selector, $user['id'], hash('sha256', $token), $user['session_version'], $expires, hash('sha256', $_SESSION['csrf'])]);
     $_SESSION['remember_selector'] = $selector;
     $_SESSION['remember_expires'] = $expires;
     remember_cookie($selector . '.' . $token, $expires);
@@ -56,9 +56,12 @@ function restore_remember(): void
             return;
         }
         $token = bin2hex(random_bytes(32));
-        $pdo->prepare('UPDATE calendar_remember_tokens SET token_hash = ? WHERE selector = ?')->execute([hash('sha256', $token), $parts[1]]);
+        $csrf = bin2hex(random_bytes(32));
+        $pdo->prepare('UPDATE calendar_remember_tokens SET token_hash = ?, csrf_hash = ? WHERE selector = ?')->execute([hash('sha256', $token), hash('sha256', $csrf), $parts[1]]);
         $pdo->commit();
         authenticate($user);
+        $_SESSION['csrf'] = $csrf;
+        $_SESSION['restored_csrf_hash'] = $row['csrf_hash'];
         $_SESSION['remember_selector'] = $parts[1];
         $_SESSION['remember_expires'] = (int) $row['expires_at'];
         remember_cookie($parts[1] . '.' . $token, (int) $row['expires_at']);

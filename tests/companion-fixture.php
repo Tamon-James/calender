@@ -10,6 +10,7 @@ if ($mode === 'prepare') {
     $pdo->exec('USE ' . $name);
     $pdo->exec(file_get_contents($root . '/database/schema.sql'));
     $pdo->exec(file_get_contents($root . '/database/add-companion.sql'));
+    $pdo->exec(file_get_contents($root . '/database/add-companion-requests.sql'));
     $settings = ['db' => ['host' => '127.0.0.1', 'port' => 3317, 'name' => $name, 'user' => 'root', 'password' => ''], 'app_origin' => 'https://localhost:8443', 'secure_cookies' => true, 'companion_prototype' => true];
     file_put_contents($root . '/.test-runtime/companion-config.php', '<?php return ' . var_export($settings, true) . ';');
     echo json_encode(['ok' => true]);
@@ -29,6 +30,9 @@ if ($mode === 'seed-owner') {
     session_start();
     $_SESSION['last_seen'] = time() - 43201;
     session_write_close();
+} elseif ($mode === 'simulate-carry') {
+    $from = (new DateTimeImmutable('today', new DateTimeZone('Asia/Tokyo')))->modify('-3 days');
+    $pdo->prepare('UPDATE calendar_users SET todo_carry_from = ? WHERE id = 1 AND todo_carry_from IS NOT NULL')->execute([$from->format('Y-m-d')]);
 } elseif ($mode === 'expire-token') {
     $pdo->prepare('UPDATE calendar_remember_tokens SET expires_at = ? WHERE selector = ?')->execute([time() - 1, $input['selector']]);
 } elseif ($mode === 'token') {
