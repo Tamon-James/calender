@@ -416,12 +416,12 @@ calendarWeeks.addEventListener('touchcancel', () => { monthTouch = null; }, {pas
 calendarWeeks.addEventListener('touchend', event => {
   const start = monthTouch;
   monthTouch = null;
-  if (!start || !mobileLayout.matches || event.touches.length !== 0 || !event.cancelable) return;
+  if (!start || !mobileLayout.matches || event.touches.length !== 0) return;
   const touch = Array.from(event.changedTouches).find(touch => touch.identifier === start.identifier);
   if (!touch) return;
   const offset = C.monthSwipeOffset(touch.clientX - start.clientX, touch.clientY - start.clientY);
   if (!offset) return;
-  event.preventDefault();
+  if (event.cancelable) event.preventDefault();
   turnMonth(offset);
 }, {passive:false});
 $('today').addEventListener('click', () => { selected = C.dateKey(new Date()); view = C.parseDate(selected); render(); });
