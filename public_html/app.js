@@ -481,6 +481,11 @@ async function checkSession() {
     $('auth-error').textContent = session.accountRequired ? '管理者によるアカウント作成が必要です。database/README.mdの手順をご確認ください。' : !session.authenticated && $('account-user').textContent ? 'ログイン期限が切れました。同じアカウントで再ログインすると入力を続けられます。' : '';
     $('auth-submit').disabled = !!session.accountRequired;
   } catch (error) {
+    if ((error.network || error.status >= 500) && !$('editor').open && await window.CalendarOffline?.snapshot()) {
+      location.replace('offline.html');
+      return;
+    }
+    window.CalendarOffline?.hidePreview();
     $('auth-error').textContent = error.message;
     if (!$('auth-dialog').open) $('auth-dialog').showModal();
   }
@@ -510,10 +515,12 @@ async function signedIn(session) {
   $('companion-admin').hidden = !companionPrototype || companionRole;
   $('auth-remember').checked = false;
   $('account-user').textContent = session.username;
+  if (companionRole) window.CalendarOffline?.hidePreview();
   document.querySelector('.workspace').hidden = false;
   $('auth-dialog').close();
   $('auth-password').value = '';
   await loadEvents(true);
+  window.CalendarOffline?.hidePreview();
   if (authenticated && companionRole) window.CompanionBatch?.restore();
   if (authenticated && suspendedDialog) {
     $(suspendedDialog).showModal();
@@ -539,9 +546,23 @@ $('auth-form').addEventListener('submit', async event => {
 });
 $('account').addEventListener('click', () => { $('account-message').textContent = ''; $('account-dialog').showModal(); });
 $('close-account').addEventListener('click', () => $('account-dialog').close());
-$('refresh').addEventListener('click', () => loadEvents(true));
-window.addEventListener('focus', () => { if (Date.now() - lastRefresh > 15000) loadEvents(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastRefresh > 15000) loadEvents(); });
+$('refresh').addEventListener('click', () => {
+  loadEvents(true);
+  window.CalendarOffline?.schedule();
+});
+let foregroundRefresh;
+function refreshOnReturn() {
+  if (document.hidden || foregroundRefresh) return;
+  foregroundRefresh = setTimeout(() => {
+    foregroundRefresh = undefined;
+    if (window.CalendarOffline?.enabled() || Date.now() - lastRefresh > 15000) loadEvents();
+    window.CalendarOffline?.schedule();
+  },100);
+}
+window.addEventListener('focus',refreshOnReturn);
+window.addEventListener('online',refreshOnReturn);
+window.addEventListener('pageshow',event => { if (event.persisted) refreshOnReturn(); });
+document.addEventListener('visibilitychange',refreshOnReturn);
 $('logout').addEventListener('click', async () => {
   try {
     await CalendarStore.request('logout',{});

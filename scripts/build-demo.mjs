@@ -6,6 +6,7 @@ await mkdir(output,{recursive:true});
 for (const name of ['calendar-core.js','app.js','todos.js','companion-batch.js','style.css']) await copyFile(new URL(`public_html/${name}`,root),new URL(name,output));
 await copyFile(new URL('demo/store.js',root),new URL('store.js',output));
 let html = await readFile(new URL('public_html/index.html',root),'utf8');
+html = html.replace('  <script src="offline.js" defer></script>\n','');
 html = html.replace('<title>カレンダー</title>','<title>カレンダー｜操作デモ</title>');
 html = html.replace('id="account"','id="account" data-demo="true"').replace('title="アカウントとデータ">設定','title="デモ設定・ブラウザー内保存">デモ');
 html = html.replace('<p id="account-user"></p>','<p id="account-user"></p><p>予定・Todoの追加、編集、完了チェックを自由にお試しください。入力はこのブラウザー内だけに保存され、ほかの人や端末とは共有されません。ブラウザーデータを削除すると消えます。</p><button id="demo-reset" type="button">サンプルに戻す</button>');
