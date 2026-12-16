@@ -59,3 +59,14 @@
 #offline-controls { border-top: 1px solid var(--line); font-size: .95rem; line-height: 1.5; }
 #offline-controls button { margin: 0 0 .4rem; min-height: 44px; }
 #offline-status, #offline-info { font-weight: 600; }
+
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.month-navigation #pick-month{font:inherit;line-height:1.2;padding:6px;min-height:36px;text-decoration:underline dotted;text-underline-offset:4px}
+#month-picker{width:min(360px,calc(100% - 32px));height:auto;margin:auto;background:#fff;padding:20px}
+#month-picker h2{margin:0;font-size:18px}
+#month-picker-form,.month-picker-fields label{display:grid;gap:8px}
+.month-picker-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:10px 0}
+.month-picker-fields input,.month-picker-fields select{font:inherit;font-size:16px;width:100%;padding:8px;border:1px solid #bdc6cf;border-radius:4px;color:inherit;background:#fff}
+.month-picker-fields select:focus-visible{outline:2px solid #187fba;outline-offset:2px}
+.month-picker-actions{display:flex;justify-content:flex-end;gap:8px}
+@media(max-width:760px){#weeks{touch-action:pan-y pinch-zoom}.month-navigation #pick-month{padding-inline:2px;min-height:44px}}

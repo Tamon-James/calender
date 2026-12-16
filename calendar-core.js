@@ -9,6 +9,14 @@ const CalendarCore = (() => {
     const result = dateKey(target);
     return result < '1900-01-01' ? '1900-01-01' : result > '2100-12-31' ? '2100-12-31' : result;
   }
+  function monthStartKey(year, month) {
+    if (!Number.isInteger(year) || year < 1900 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12) return null;
+    return `${year}-${String(month).padStart(2, '0')}-01`;
+  }
+  function monthSwipeOffset(dx, dy) {
+    if (Math.abs(dx) < 50 || Math.abs(dx) < 1.5 * Math.abs(dy)) return 0;
+    return dx < 0 ? 1 : -1;
+  }
   const validDate = key => typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key) && key >= '1900-01-01' && key <= '2100-12-31' && dateKey(parseDate(key)) === key;
   const validTime = time => typeof time === 'string' && (time === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(time));
   const validUrl = value => { try { return ['http:', 'https:'].includes(new URL(value).protocol); } catch { return false; } };
@@ -63,6 +71,6 @@ const CalendarCore = (() => {
     }).join('\n');
     return {value:value.slice(0,from) + changed + value.slice(end), start:Math.max(from,start + firstDelta), end:Math.max(from,end + delta)};
   }
-  return {dateKey, parseDate, shiftDate, shiftMonth, validDate, validUrl, normalize, covers, compare, monthWeeks, weekLayout, foreground, indentText};
+  return {dateKey, parseDate, shiftDate, shiftMonth, monthStartKey, monthSwipeOffset, validDate, validUrl, normalize, covers, compare, monthWeeks, weekLayout, foreground, indentText};
 })();
 if (typeof module !== 'undefined') module.exports = CalendarCore;
