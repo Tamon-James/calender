@@ -53,3 +53,5 @@
 #batch-dialog p,#batch-entries{margin:0;line-height:1.6}
 #batch-entries:empty,#batch-message:empty{display:none}
 #companion-reset{display:grid;gap:10px;margin-block:14px}
+#pending-save{padding:6px 10px;font-size:14px;line-height:1.5;overflow-wrap:anywhere;background:#fff4dc;max-height:25dvh;overflow:auto;flex:none}
+#pending-save button{margin-left:4px}

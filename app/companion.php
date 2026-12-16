@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 $isCompanion = $userId === 2;
-if ($isCompanion && !in_array($action, ['session', 'events', 'todos', 'save', 'todo-save', 'companion-preview', 'companion-add', 'companion-result', 'logout'], true)) respond(['error' => '専用アカウントでは許可されていない操作です。'], 403);
+if ($isCompanion && !in_array($action, ['session', 'events', 'todos', 'save', 'todo-save', 'companion-preview', 'companion-add', 'companion-result', 'companion-cancel', 'logout'], true)) respond(['error' => '専用アカウントでは許可されていない操作です。'], 403);
 
 if (!$isCompanion && $action === 'companion-status' && $method === 'GET') {
     $record = db()->query('SELECT username, companion_enabled FROM calendar_users WHERE id = 2')->fetch();
@@ -78,7 +78,7 @@ if ($isCompanion && $method === 'GET' && $action === 'todos') {
     unset($item);
     respond(['todos' => $items]);
 }
-if (in_array($action, ['companion-preview', 'companion-add', 'companion-result'], true) && !$isCompanion) {
+if (in_array($action, ['companion-preview', 'companion-add', 'companion-result', 'companion-cancel'], true) && !$isCompanion) {
     respond(['error' => '専用アカウントでのみ利用できます。'], 403);
 }
 if ($isCompanion && $action !== 'logout') {
