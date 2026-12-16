@@ -83,6 +83,7 @@ function timeDescription(item) {
 function selectDate(key) {
   selected = key;
   document.querySelector('.workspace').classList.add('agenda-open');
+  if (mobileLayout.matches) document.querySelector('.day-content').scrollTop = 0;
   document.querySelectorAll('.date-cell').forEach(button => {
     button.classList.toggle('selected', button.dataset.date === key);
     button.setAttribute('aria-pressed', String(button.dataset.date === key));
@@ -158,11 +159,19 @@ function render() {
   fitMobileWeeks();
 }
 function fitMobileWeeks() {
+  const style = getComputedStyle($('weeks'));
+  const dayHeight = parseFloat(style.getPropertyValue('--month-day-height'));
+  const eventHeight = parseFloat(style.getPropertyValue('--month-event-height'));
+  const moreHeight = parseFloat(style.getPropertyValue('--month-more-height'));
   document.querySelectorAll('.week').forEach(week => {
-    const capacity = Math.max(0,Math.floor((week.clientHeight - 43) / 22));
+    const bars = [...week.querySelectorAll('.event-bar')];
+    const available = week.clientHeight - dayHeight - 1;
+    const capacityFor = reserve => eventHeight > 0 ? Math.max(0, Math.floor((available - reserve) / eventHeight)) : 0;
+    const allRows = capacityFor(0);
+    const capacity = bars.some(bar => Number(bar.dataset.lane) >= allRows) ? capacityFor(moreHeight) : allRows;
     week.style.setProperty('--mobile-lanes',capacity);
     const counts = Array(7).fill(0);
-    week.querySelectorAll('.event-bar').forEach(bar => {
+    bars.forEach(bar => {
       bar.hidden = mobileLayout.matches && Number(bar.dataset.lane) >= capacity;
       if (bar.hidden) for (let index = Number(bar.dataset.start); index <= Number(bar.dataset.end); index++) counts[index]++;
     });
@@ -225,6 +234,28 @@ $('edit-details').addEventListener('click', () => {
   if (item) openEditor(item);
 });
 $('close-agenda').addEventListener('click', () => document.querySelector('.workspace').classList.remove('agenda-open'));
+let mobileTodoExpanded = false;
+function syncMobileTodo() {
+  const toggle = $('toggle-day-todo');
+  const section = $('day-todo-section');
+  const mobile = mobileLayout.matches;
+  const focusInTodo = section.contains(document.activeElement);
+  const focusOnToggle = document.activeElement === toggle;
+  toggle.hidden = !mobile;
+  toggle.setAttribute('aria-expanded', String(mobileTodoExpanded));
+  toggle.textContent = mobileTodoExpanded ? 'Todoを閉じる' : 'Todoを開く';
+  section.hidden = mobile && !mobileTodoExpanded;
+  if (section.hidden && focusInTodo) toggle.focus({preventScroll:true});
+  if (!mobile && focusOnToggle) $('todo-input').focus({preventScroll:true});
+}
+$('toggle-day-todo').addEventListener('click', () => {
+  if (!mobileLayout.matches) return;
+  mobileTodoExpanded = !mobileTodoExpanded;
+  syncMobileTodo();
+  document.querySelector('.day-content').scrollTop = 0;
+});
+mobileLayout.addEventListener('change', syncMobileTodo);
+syncMobileTodo();
 function renderColors() {
   $('colors').replaceChildren();
   for (const [color,label] of palette) {
