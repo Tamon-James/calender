@@ -417,7 +417,7 @@ calendarWeeks.addEventListener('touchend', event => {
   const start = monthTouch;
   monthTouch = null;
   if (!start || !mobileLayout.matches || event.touches.length !== 0 || !event.cancelable) return;
-  const touch = [...event.changedTouches].find(touch => touch.identifier === start.identifier);
+  const touch = Array.from(event.changedTouches).find(touch => touch.identifier === start.identifier);
   if (!touch) return;
   const offset = C.monthSwipeOffset(touch.clientX - start.clientX, touch.clientY - start.clientY);
   if (!offset) return;
