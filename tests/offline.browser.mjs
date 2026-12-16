@@ -290,6 +290,11 @@ try {
   await newPage.locator('#offline-toast').waitFor({state:'hidden',timeout:6000});
   await newPage.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await newPage.setViewportSize({width:1280,height:844});
+  const focusedDay = await newPage.locator('.date-cell.selected').elementHandle();
+  await focusedDay.focus();
+  await newPage.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await focusedDay.waitForElementState('hidden');
+  assert.equal(await newPage.locator('.date-cell.selected:focus').count(),1);
   await toMonth(1900,1);
   assert.equal(await newPage.locator('#prev').isDisabled(),true);
   await toMonth(2100,12);

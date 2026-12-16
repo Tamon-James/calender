@@ -75,6 +75,7 @@ window.CalendarOfflineMonth = (() => {
   }
 
   function render() {
+    const restoreFocus = $('weeks').contains(document.activeElement);
     const year = view.getFullYear(),month = view.getMonth();
     const weeks = C.monthWeeks(year,month);
     const clipped = events.map(item => ({
@@ -143,6 +144,7 @@ window.CalendarOfflineMonth = (() => {
     }
     agenda();
     fitMobileWeeks();
+    if (restoreFocus) $('weeks').querySelector('.selected')?.focus({preventScroll:true});
   }
 
   function fitMobileWeeks() {
