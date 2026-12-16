@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#ffffff">
   <title>カレンダー</title>
-  <link rel="stylesheet" href="style.css?v=month-1">
+  <link rel="stylesheet" href="style.css?v=mobile-layout-1">
   <script src="calendar-core.js?v=month-1" defer></script>
   <script src="offline.js" defer></script>
   <script src="store.js" defer></script>
-  <script src="app.js?v=month-1" defer></script>
+  <script src="app.js?v=mobile-layout-1" defer></script>
   <script src="todos.js" defer></script>
   <script src="companion-batch.js" defer></script>
 </head>
@@ -35,7 +35,7 @@
       <div class="weekdays" aria-hidden="true"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
       <div id="weeks" class="weeks"></div>
     </section>
-    <aside class="agenda" aria-label="選択した日の予定"><div class="agenda-heading"><h2 id="selected-title"></h2><button id="add-day" aria-label="選択した日に予定を追加">＋</button><button id="close-agenda" aria-label="予定一覧を閉じる">×</button></div><div class="day-content"><section class="todo-section" aria-labelledby="todo-heading"><h3 id="todo-heading">Todo</h3><form id="todo-form"><input id="todo-input" aria-label="選択日のTodo" placeholder="やることを追加" maxlength="200" required autocomplete="off"><button type="submit">追加</button></form><p id="todo-error" role="status"></p><div id="todo-list"></div></section><h3 class="day-section-title">予定</h3><div id="agenda-list"></div></div></aside>
+    <aside class="agenda" aria-label="選択した日の予定"><div class="agenda-heading"><h2 id="selected-title"></h2><button id="toggle-day-todo" type="button" aria-controls="day-todo-section" aria-expanded="false" hidden>Todoを開く</button><button id="add-day" aria-label="選択した日に予定を追加">＋</button><button id="close-agenda" aria-label="予定一覧を閉じる">×</button></div><div class="day-content"><section id="day-todo-section" class="todo-section" aria-labelledby="todo-heading"><h3 id="todo-heading">Todo</h3><form id="todo-form"><input id="todo-input" aria-label="選択日のTodo" placeholder="やることを追加" maxlength="200" required autocomplete="off"><button type="submit">追加</button></form><p id="todo-error" role="status"></p><div id="todo-list"></div></section><h3 class="day-section-title">予定</h3><div id="agenda-list"></div></div></aside>
   </main>
   <dialog id="month-picker" aria-labelledby="month-picker-title">
     <form id="month-picker-form">
