@@ -13,6 +13,12 @@
   <script src="companion-batch.js" defer></script>
 </head>
 <body>
+  <section id="offline-preview" hidden aria-label="同期前の保存一覧">
+    <p id="offline-info" role="status" aria-atomic="true"></p>
+    <p id="offline-coverage"></p>
+    <h2>今日の予定</h2><ul id="offline-events"></ul>
+    <h2>今日のTodo</h2><ul id="offline-todos"></ul>
+  </section>
   <main class="workspace" hidden>
     <section class="calendar" aria-label="月カレンダー">
       <div class="calendar-toolbar">
@@ -38,7 +44,16 @@
       <p id="todo-carry-help">オンにした日以降が対象です。日付が変わった後、本人が次にカレンダーを開くか再読込すると、未完了分を当日（日本時間）に移動します。完了済みのTodoは元の日に残ります。</p>
       <p id="todo-carry-status" role="status"></p>
     </section>
-    <form id="password-form" hidden><h3>パスワード変更</h3><label>現在のパスワード<input id="current-password" type="password" autocomplete="current-password" required maxlength="72"></label><label>新しいパスワード<input id="new-password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"></label><label>新しいパスワード（確認）<input id="confirm-password" type="password" autocomplete="new-password" required maxlength="72"></label><button type="submit">パスワードを変更</button></form><section id="companion-admin" hidden><h3>ちょうちん専用アクセス（試作）</h3><p id="companion-status"></p><form id="companion-form"><label>専用ユーザー名<input id="companion-name" required maxlength="64" autocomplete="off"></label><label>新規専用パスワード<input id="companion-password" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></label><button type="submit">専用アカウントを作成</button></form><button id="companion-revoke" type="button">専用アクセスを解除</button><button id="sharing-load" type="button">共有対象を確認・変更</button><div id="sharing-list"></div></section><p id="account-message" role="status"></p><button id="logout" hidden>ログアウト</button></div></dialog>
+    <form id="password-form" hidden><h3>パスワード変更</h3><label>現在のパスワード<input id="current-password" type="password" autocomplete="current-password" required maxlength="72"></label><label>新しいパスワード<input id="new-password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"></label><label>新しいパスワード（確認）<input id="confirm-password" type="password" autocomplete="new-password" required maxlength="72"></label><button type="submit">パスワードを変更</button></form><section id="companion-admin" hidden><h3>ちょうちん専用アクセス（試作）</h3><p id="companion-status"></p><form id="companion-form"><label>専用ユーザー名<input id="companion-name" required maxlength="64" autocomplete="off"></label><label>新規専用パスワード<input id="companion-password" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></label><button type="submit">専用アカウントを作成</button></form><button id="companion-revoke" type="button">専用アクセスを解除</button><button id="sharing-load" type="button">共有対象を確認・変更</button><div id="sharing-list"></div></section>
+    <section id="offline-controls" hidden>
+      <h3>オフライン閲覧</h3>
+      <p>今日から30日先まで（日本時間）の予定とTodoを、このブラウザーに1件の一覧として保存します。メモと添付URLは含みません。開いたときや変更後に自動で同期します。</p>
+      <p>期限はありません。この端末を使える人にも見えるため、共有端末では有効にしないでください。</p>
+      <button type="button" id="offline-save">オフライン閲覧を有効にして同期</button>
+      <button type="button" id="offline-delete" hidden>オフにして保存一覧を削除</button>
+      <p id="offline-status" role="status"></p>
+    </section>
+    <p id="account-message" role="status"></p><button id="logout" hidden>ログアウト</button></div></dialog>
   <dialog id="keyboard-help" aria-labelledby="keyboard-help-title"><div class="editor-toolbar"><h2 id="keyboard-help-title">キーボード操作</h2><button id="close-keyboard-help">閉じる</button></div><div class="details-body"><p>カレンダーにフォーカスがあるとき</p><dl><dt>← / →</dt><dd>前日 / 翌日</dd><dt>↑ / ↓</dt><dd>前週 / 翌週</dd><dt>Shift + ← / →</dt><dd>前月 / 翌月（一覧でも使用可）</dd><dt>Enter</dt><dd>選択日の予定一覧へ</dd><dt>M</dt><dd>一覧で選択中の予定のメモを直接開く</dd><dt>Alt + M</dt><dd>編集画面でメモ欄へ移動</dd><dt>N / T</dt><dd>予定を追加 / 今日へ</dd><dt>F6</dt><dd>カレンダーと一覧を切り替え</dd><dt>?</dt><dd>この操作一覧を表示</dd></dl><p>予定一覧では ↑ / ↓ で予定を選び、Enterで編集、Escでカレンダーへ戻ります。Tab / Shift + Tabでも各操作へ移動できます。</p><p>編集中はCtrl / ⌘ + Sで保存、Escで閉じます。メモのTab字下げはCtrl / ⌘ + Mで切り替えられ、OFFにするとTabで次の操作へ移動できます。入力中は日付移動ショートカットが無効になります。</p></div></dialog>
   <dialog id="details" aria-labelledby="details-title"><div class="editor-toolbar"><button id="close-details" type="button">閉じる</button><h2>予定の詳細</h2><button id="edit-details" type="button">編集</button></div><div class="details-body"><h3 id="details-title"></h3><p id="details-date"></p><p id="details-time"></p><pre id="details-note"></pre><div id="details-links"></div></div></dialog>
   <dialog id="batch-dialog" aria-labelledby="batch-title">
