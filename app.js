@@ -514,6 +514,7 @@ async function signedIn(session) {
   $('auth-dialog').close();
   $('auth-password').value = '';
   await loadEvents(true);
+  if (authenticated && companionRole) window.CompanionBatch?.restore();
   if (authenticated && suspendedDialog) {
     $(suspendedDialog).showModal();
     suspendedDialog = null;
