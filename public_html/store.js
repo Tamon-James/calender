@@ -62,15 +62,23 @@ const CalendarStore = (() => {
         method:data === undefined ? 'GET' : 'POST',
         credentials:'same-origin',
         signal:companion && (data !== undefined || action.startsWith('companion-result&')) ?
-          AbortSignal.timeout?.(30000) : undefined,
+          AbortSignal.timeout?.(30000) : action === 'session' ? AbortSignal.timeout?.(10000) : undefined,
         cache:'no-store',
         headers:data === undefined ? {} : {'Content-Type':'application/json','X-CSRF-Token':csrf},
         body:data === undefined ? undefined : JSON.stringify(data)
       });
-    } catch { throw new Error('サーバーに接続できません。入力内容はこの画面に残っています。通信を確認して再試行してください。'); }
+    } catch {
+      throw Object.assign(new Error('サーバーに接続できません。入力内容はこの画面に残っています。通信を確認して再試行してください。'),{network:true});
+    }
+    if (response.status === 401 || (action === 'session' && response.status === 403)) await window.CalendarOffline?.clear();
     let result;
     try { result = await response.json(); }
-    catch { throw new Error('PHPのAPIに接続できません。PHP対応サーバーで起動し、database/README.mdの設置手順をご確認ください。'); }
+    catch {
+      throw Object.assign(new Error('PHPのAPIに接続できません。PHP対応サーバーで起動し、database/README.mdの設置手順をご確認ください。'),{status:response.status,network:response.ok});
+    }
+    if (response.ok && action === 'session' && typeof result?.authenticated !== 'boolean') {
+      throw Object.assign(new Error('ログイン状態を確認できません。'),{network:true});
+    }
     if (!response.ok) {
       const error = new Error(result.error || 'サーバー処理に失敗しました。');
       error.status = response.status;
@@ -261,8 +269,11 @@ const CalendarStore = (() => {
     if (companion && (single || action === 'companion-preview' || action === 'companion-add')) {
       return addition(action,data);
     }
+    if (action === 'login' || action === 'logout') await window.CalendarOffline?.clear();
     const result = await send(action,data);
+    if (['session','login','logout'].includes(action)) window.CalendarOffline?.session(result);
     if (result.csrf) csrf = result.csrf;
+    if (data !== undefined && (['save','delete','import','todo-save','todo-delete'].includes(action) || (action === 'todo-roll' && result.moved))) window.CalendarOffline?.schedule(true);
     if (['session','login','logout'].includes(action)) {
       companion = result.authenticated && result.role === 'companion' ? {username:result.username} : null;
       if (action === 'logout' || (companion && rejected?.username !== companion.username)) rejected = null;

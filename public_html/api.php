@@ -65,6 +65,28 @@ try {
         authenticate($user);
         respond(['csrf' => $_SESSION['csrf']]);
     }
+    if ($action === 'offline-snapshot' && $method === 'GET') {
+        if ($userId !== 1) respond(['error' => '本人のみ保存できます。'], 403);
+        $day = new DateTimeImmutable('today', new DateTimeZone('Asia/Tokyo'));
+        $start = $day->format('Y-m-d');
+        $end = $day->modify('+30 days')->format('Y-m-d');
+        $pdo = db();
+        $pdo->beginTransaction();
+        $lock = $pdo->prepare('SELECT id FROM calendar_users WHERE id = ? FOR UPDATE');
+        $lock->execute([$userId]);
+        $query = $pdo->prepare('SELECT title, start_date AS date, end_date AS endDate, start_time AS time, end_time AS endTime FROM calendar_events WHERE user_id = ? AND start_date <= ? AND end_date >= ? ORDER BY start_date, start_time, id');
+        $query->execute([$userId, $end, $start]);
+        $events = $query->fetchAll();
+        $query = $pdo->prepare('SELECT title, done, todo_date AS date FROM calendar_todos WHERE user_id = ? AND todo_date BETWEEN ? AND ? ORDER BY todo_date, created_at, id');
+        $query->execute([$userId, $start, $end]);
+        $todos = $query->fetchAll();
+        $pdo->commit();
+        $items = ['start' => $start, 'end' => $end, 'events' => $events, 'todos' => $todos];
+        $version = hash('sha256', json_encode($items, JSON_THROW_ON_ERROR));
+        $status = ['username' => $user['username'], 'savedAt' => time() * 1000, 'version' => $version];
+        if (hash_equals($version, $_SERVER['HTTP_X_CALENDAR_SNAPSHOT'] ?? '')) respond($status + ['unchanged' => true]);
+        respond($status + $items);
+    }
     if ($action === 'events' && $method === 'GET') {
         $pdo = db();
         $pdo->beginTransaction();
