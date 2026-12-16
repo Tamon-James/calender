@@ -76,12 +76,24 @@ function companion_insert(string $kind, array $item): void
     }
 }
 
+const COMPANION_CANCELLED_MARKER = 'cancelled';
+
+function companion_cancelled(string $id): array
+{
+    return ['saved' => false, 'cancelled' => true, 'requestId' => $id];
+}
+
 function companion_receipt(string $id, ?string $hash = null): ?array
 {
     $query = db()->prepare('SELECT payload_hash, events_added, todos_added, skipped FROM calendar_companion_requests WHERE user_id = 2 AND request_id = ?');
     $query->execute([$id]);
     $row = $query->fetch();
     if (!$row) return null;
+    if (rtrim($row['payload_hash']) === COMPANION_CANCELLED_MARKER) {
+        if ($hash === null) return companion_cancelled($id);
+        db()->rollBack();
+        respond(companion_cancelled($id) + ['code' => 'companion_cancelled', 'error' => 'この依頼は取消済みです。新しく追加する場合は再度操作してください。'], 409);
+    }
     if ($hash !== null && !hash_equals($row['payload_hash'], $hash)) {
         db()->rollBack();
         respond(['error' => 'この依頼IDは別の内容で登録済みです。'], 409);
@@ -93,9 +105,13 @@ if ($method === 'GET' && $action === 'companion-result') {
     $id = companion_id($_GET['requestId'] ?? null);
     respond(companion_receipt($id) ?? ['saved' => false, 'requestId' => $id]);
 }
-if ($method !== 'POST' || !in_array($action, ['save', 'todo-save', 'companion-preview', 'companion-add'], true)) respond(['error' => '許可されていない操作です。'], 403);
+if ($method !== 'POST' || !in_array($action, ['save', 'todo-save', 'companion-preview', 'companion-add', 'companion-cancel'], true)) respond(['error' => '許可されていない操作です。'], 403);
+$cancel = $action === 'companion-cancel';
 $single = $action === 'save' || $action === 'todo-save';
-if ($single) {
+if ($cancel) {
+    if (array_diff(array_keys($input), ['requestId'])) throw new InvalidArgumentException('取消には依頼IDだけを指定してください。');
+    $requestId = companion_id($input['requestId'] ?? null);
+} elseif ($single) {
     if (($input['version'] ?? null) !== 0) respond(['error' => '専用アカウントは新規追加のみ可能です。'], 403);
     $entry = $action === 'save' ? calendar_event($input['event'] ?? null) : companion_todo($input);
     $entries = [['kind' => $action === 'save' ? 'events' : 'todos', 'item' => $entry]];
@@ -104,7 +120,7 @@ if ($single) {
     $requestId = companion_id($input['requestId'] ?? null);
     $entries = companion_batch($input, $requestId);
 }
-$hash = hash('sha256', json_encode($entries, JSON_THROW_ON_ERROR));
+$hash = $cancel ? null : hash('sha256', json_encode($entries, JSON_THROW_ON_ERROR));
 $pdo = db();
 $pdo->beginTransaction();
 $record = $pdo->query('SELECT companion_enabled, session_version FROM calendar_users WHERE id = 2 FOR UPDATE')->fetch();
@@ -114,6 +130,14 @@ if (!$record || !$record['companion_enabled'] || (int) $record['session_version'
 }
 $pdo->query('SELECT id FROM calendar_users WHERE id = 1 FOR UPDATE');
 $receipt = companion_receipt($requestId, $hash);
+if ($cancel) {
+    if (!$receipt) {
+        $pdo->prepare('INSERT INTO calendar_companion_requests (user_id, request_id, payload_hash, events_added, todos_added, skipped) VALUES (2, ?, ?, 0, 0, 0)')->execute([$requestId, COMPANION_CANCELLED_MARKER]);
+        $receipt = companion_cancelled($requestId);
+    }
+    $pdo->commit();
+    respond($receipt);
+}
 if ($receipt) {
     $pdo->commit();
     respond($receipt + ['replayed' => true]);

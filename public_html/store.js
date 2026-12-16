@@ -75,6 +75,7 @@ const CalendarStore = (() => {
       const error = new Error(result.error || 'サーバー処理に失敗しました。');
       error.status = response.status;
       error.code = result.code;
+      if (response.status === 409 && error.code === 'companion_cancelled') error.cancellation = result;
       error.rejected = typeof result.error === 'string' && [400,401,403,409,422].includes(response.status);
       throw error;
     }
@@ -119,12 +120,36 @@ const CalendarStore = (() => {
   }
 
   function validReceipt(result,id) {
-    return result?.saved === true && result.requestId === id &&
+    return result?.saved === true && result.cancelled === undefined && result.requestId === id &&
       ['events','todos','skipped'].every(name => Number.isSafeInteger(result[name]) && result[name] >= 0);
   }
 
   function unknown(id) {
     return new Error(`保存結果が不明です（依頼ID：${id}）。元の登録結果を確認してください。別の内容は送信していません。`);
+  }
+
+  function validCancellation(result,id) {
+    return result?.requestId === id && result.saved === false && result.cancelled === true;
+  }
+
+  async function finishReceipt(result,id,account) {
+    sameSession(account);
+    if (!validReceipt(result,id) && !validCancellation(result,id)) throw unknown(id);
+    const released = await CompanionSlot.release(id,true);
+    sameSession(account);
+    if (rejected?.id === id) rejected = null;
+    if (released && result.saved) resolved = {...released,username:account.username};
+    return {...result,replayed:true};
+  }
+
+  async function cancelPending(id) {
+    const account = companion;
+    sameSession(account);
+    const current = await CompanionSlot.read();
+    sameSession(account);
+    if (!id || current?.id !== id) throw new Error('別の画面で依頼の状態が変わりました。登録結果を確認してください。');
+    const result = await send('companion-cancel',{requestId:id});
+    return finishReceipt(result,id,account);
   }
 
   async function checkReceipt(id, account = companion) {
@@ -137,14 +162,8 @@ const CalendarStore = (() => {
       throw unknown(id);
     }
     sameSession(account);
-    if (validReceipt(result,id)) {
-      const released = await CompanionSlot.release(id,true);
-      sameSession(account);
-      if (released) resolved = {...released,username:account.username};
-      return {...result,replayed:true};
-    }
-    if (result?.saved === false && result.requestId === id) return result;
-    throw unknown(id);
+    if (result?.saved === false && result.cancelled === undefined && result.requestId === id) return result;
+    return finishReceipt(result,id,account);
   }
 
   async function pending() {
@@ -177,6 +196,10 @@ const CalendarStore = (() => {
     if (previous) {
       notify({requestId:previous.id,saved:false});
       const receipt = await checkReceipt(previous.id,account);
+      if (receipt.cancelled) {
+        notify(receipt,true);
+        throw new Error('元の依頼は取消済みです。現在の入力は送信していません。');
+      }
       if (receipt.saved) {
         notify(receipt);
         if (entry.key === previous.key) {
@@ -193,23 +216,20 @@ const CalendarStore = (() => {
       }
     }
     const body = identified(action,data,entry.id);
-    if (preview) {
-      const result = await sendAddition(action,body,account);
-      sameSession(account);
-      if (result.requestId !== entry.id) throw unknown(entry.id);
-      if (result.saved) {
-        if (!validReceipt(result,entry.id)) throw unknown(entry.id);
-        await CompanionSlot.release(entry.id,true);
-        sameSession(account);
-        notify(result);
-      }
-      return result;
-    }
     let result;
     try {
       result = await sendAddition(action,body,account);
+      sameSession(account);
+      if (preview && result.requestId === entry.id && result.preview && Array.isArray(result.entries)) return result;
       if (!validReceipt(result,entry.id)) throw unknown(entry.id);
     } catch (error) {
+      if (error.cancellation) {
+        if (!validCancellation(error.cancellation,entry.id)) throw unknown(entry.id);
+        const receipt = await finishReceipt(error.cancellation,entry.id,account);
+        notify(receipt,true);
+        throw error;
+      }
+      if (preview) throw error;
       if (error.rejected) {
         if (!previous) {
           await CompanionSlot.release(entry.id,false);
@@ -220,6 +240,10 @@ const CalendarStore = (() => {
       sameSession(account);
       notify({requestId:entry.id,saved:false});
       const receipt = await checkReceipt(entry.id,account);
+      if (receipt.cancelled) {
+        notify(receipt,true);
+        throw new Error('元の依頼は取消済みです。');
+      }
       if (!receipt.saved) throw unknown(entry.id);
       resolved = null;
       notify(receipt);
@@ -228,7 +252,7 @@ const CalendarStore = (() => {
     await CompanionSlot.release(entry.id,true);
     sameSession(account);
     rejected = null;
-    notify(result,true);
+    notify(result,!preview);
     return result;
   }
 
@@ -247,7 +271,7 @@ const CalendarStore = (() => {
     return result;
   }
   return {
-    request,pending,checkReceipt,
+    request,pending,checkReceipt,cancelPending,
     onReceipt(callback) { notify = callback; },
     dismissReceipt() { resolved = null; }
   };

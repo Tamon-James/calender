@@ -147,6 +147,47 @@ assert.equal((await without.request('session')).data.authenticated,false);
 assert.equal((await without.request('events')).status,401);
 const noRemember=client();await login(noRemember,guestCredentials);
 assert.ok(!noRemember.cookies.has('calendar_remember'));
+const cancel = (requestId,account=guest) => ok(account,'companion-cancel',{requestId});
+const lookup = async id => (await ok(guest,'companion-result&requestId='+id)).data;
+assert.equal((await without.request('companion-cancel',{requestId:'unused'})).status,401);
+assert.equal((await owner.request('companion-cancel',{requestId:'unused'})).status,403);
+assert.equal((await guest.request('companion-cancel',{requestId:'unused'},{'X-CSRF-Token':'bad'})).status,403);
+assert.equal((await guest.request('companion-cancel')).status,403);
+assert.equal((await guest.request('companion-cancel',{requestId:'unused',title:'not allowed'})).status,422);
+assert.deepEqual(await lookup('unused'),{requestId:'unused',saved:false});
+assert.deepEqual((await cancel('job42')).data,receipt);
+assert.deepEqual(await lookup('job42'),receipt);
+const pendingBatch = {requestId:'late-batch',events:[{date:event.date,title:'delayed batch'}],todos:[{date:event.date,title:'delayed todo'}]};
+const pendingPreview = (await ok(guest,'companion-preview',pendingBatch)).data;
+const beforeCancel = (await ok(owner,'sharing')).data;
+for (const [id,action,data] of [
+  ['late-event','save',{event:{...event,id:'late-event'},version:0}],
+  ['late-todo','todo-save',{...todo,id:'late-todo'}],
+  ['late-batch','companion-add',{...pendingBatch,preview:pendingPreview.preview}]
+]) {
+  const cancelled = {requestId:id,saved:false,cancelled:true};
+  assert.deepEqual((await cancel(id)).data,cancelled);
+  assert.deepEqual((await cancel(id,noRemember)).data,cancelled);
+  assert.deepEqual(await lookup(id),cancelled);
+  const delayed = await noRemember.request(action,data);
+  assert.equal(delayed.status,409);
+  assert.equal(delayed.data.code,'companion_cancelled');
+  assert.equal(delayed.data.requestId,id);
+  assert.deepEqual(await lookup(id),cancelled);
+}
+assert.equal((await guest.request('companion-preview',pendingBatch)).status,409);
+assert.deepEqual((await ok(owner,'sharing')).data,beforeCancel);
+const raceId = 'race-request';
+const [write,stop] = await Promise.all([
+  guest.request('todo-save',{...todo,id:raceId,title:'race request'}),
+  cancel(raceId,noRemember)
+]);
+const finalReceipt = await lookup(raceId);
+assert.deepEqual(stop.data,finalReceipt);
+assert.ok(finalReceipt.saved || finalReceipt.cancelled);
+assert.equal(write.status,finalReceipt.saved ? 200 : 409);
+assert.equal((await ok(owner,'sharing')).data.todos.filter(t=>t.id===raceId).length,finalReceipt.saved ? 1 : 0);
+console.log('PASS: terminal cancellation, saved receipt preserved, delayed events/Todos/batches rejected, two-session save/cancel');
 fixture('expire-session',{session:noRemember.cookies.get('calendar_session')});
 assert.equal((await noRemember.request('session')).data.authenticated,false);
 const erased=client();await login(erased,guestCredentials,true);

@@ -10,6 +10,7 @@ window.CompanionBatch = (() => {
   const pendingBox = $('pending-save');
   const pendingText = $('pending-text');
   const pendingCheck = $('pending-check');
+  const cancelButtons = [$('pending-cancel'),$('batch-cancel')];
   const pendingClose = $('pending-close');
   const idField = $('batch-id');
   let pendingId = '';
@@ -17,17 +18,20 @@ window.CompanionBatch = (() => {
   let checking = false;
 
   function receiptText(result) {
+    if (result.cancelled) return `取消済み（依頼ID：${result.requestId}）。この依頼は登録されません。新しい依頼を追加できます。`;
     return `登録済み：予定${result.events}件・Todo${result.todos}件（保存時点）。重複候補${result.skipped}件は除外しました。`;
   }
 
   function showReceipt(result,onlyIfPending = false) {
     if (!authenticated || !companionRole || (onlyIfPending && result.requestId !== pendingId)) return;
     generation++;
-    pendingId = result.saved ? '' : result.requestId;
-    pendingText.textContent = result.saved ? receiptText(result) :
+    const finished = result.saved || result.cancelled === true;
+    pendingId = finished ? '' : result.requestId;
+    pendingText.textContent = finished ? receiptText(result) :
       `保存結果が不明です（依頼ID：${pendingId}）。記録が見つからなくても処理中の可能性があります。変更後の内容は下書きです。`;
-    pendingCheck.hidden = !!result.saved;
-    pendingClose.hidden = !result.saved;
+    pendingCheck.hidden = finished;
+    for (const button of cancelButtons) button.hidden = finished;
+    pendingClose.hidden = !finished;
     pendingBox.hidden = false;
     idField.readOnly = !!pendingId;
     idField.value = result.requestId;
@@ -38,11 +42,34 @@ window.CompanionBatch = (() => {
     if (result.saved) loadEvents(true);
   }
 
+  function setChecking(value) {
+    checking = value;
+    pendingCheck.disabled = value;
+    for (const button of cancelButtons) button.disabled = value;
+  }
+
+  async function cancelPending() {
+    if (!authenticated || !companionRole || !pendingId || checking || busy) return;
+    const id = pendingId;
+    const ticket = ++generation;
+    setChecking(true);
+    try {
+      if (!window.confirm(`依頼ID：${id}\nまだ登録されていない場合、この依頼を取り消します。登録済みの場合は削除せず結果を表示します。よろしいですか？`)) return;
+      const result = await CalendarStore.cancelPending(id);
+      if (ticket === generation) showReceipt(result,true);
+    } catch (error) {
+      if (ticket === generation && authenticated && companionRole) {
+        pendingText.textContent = `取消結果を確認できません（依頼ID：${id}）。「登録結果を確認」で再度照会してください。`;
+        if (dialog.open) message.textContent = pendingText.textContent;
+      }
+      await handleAuthError(error);
+    } finally { setChecking(false); }
+  }
+
   async function restore() {
     if (!authenticated || !companionRole || checking || busy) return;
     const ticket = ++generation;
-    checking = true;
-    pendingCheck.disabled = true;
+    setChecking(true);
     try {
       const id = await CalendarStore.pending();
       if (ticket !== generation || !authenticated || !companionRole) return;
@@ -61,12 +88,12 @@ window.CompanionBatch = (() => {
       }
       if (error.status === 401 || error.status === 403) await handleAuthError(error);
     } finally {
-      checking = false;
-      pendingCheck.disabled = false;
+      setChecking(false);
     }
   }
 
   CalendarStore.onReceipt?.(showReceipt);
+  for (const button of cancelButtons) button.addEventListener('click',cancelPending);
   pendingCheck.addEventListener('click',restore);
   pendingClose.addEventListener('click',() => {
     pendingBox.hidden = true;
@@ -85,6 +112,10 @@ window.CompanionBatch = (() => {
   function showResult(result, lookup = false) {
     reset();
     $('batch-id').value = result.requestId;
+    if (result.cancelled) {
+      message.textContent = receiptText(result);
+      return;
+    }
     if (!result.saved) {
       message.textContent = '保存記録はまだありません。処理中の可能性があります。';
       return;
@@ -170,6 +201,7 @@ window.CompanionBatch = (() => {
     clear() {
       generation++;
       pendingId = '';
+      for (const button of cancelButtons) button.hidden = true;
       pendingBox.hidden = true;
       pendingText.textContent = '';
       idField.readOnly = false;

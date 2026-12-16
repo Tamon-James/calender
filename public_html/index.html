@@ -22,6 +22,7 @@
       <section id="pending-save" hidden>
         <span id="pending-text" role="status"></span>
         <button id="pending-check" type="button">登録結果を確認</button>
+        <button id="pending-cancel" type="button" hidden>未登録なら依頼を取り消す</button>
         <button id="pending-close" type="button" hidden>閉じる</button>
       </section>
       <div class="weekdays" aria-hidden="true"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
@@ -51,6 +52,7 @@
       <button id="batch-confirm" class="primary" type="button" disabled>まとめて追加</button>
       <label>依頼ID<input id="batch-id" type="text" maxlength="64" autocomplete="off"></label>
       <button id="batch-check" type="button">登録結果を確認</button>
+      <button id="batch-cancel" type="button" hidden>未登録なら依頼を取り消す</button>
     </div>
   </dialog>
   <dialog id="editor">

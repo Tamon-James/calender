@@ -318,6 +318,112 @@ try {
   await noStorage.close();
   console.log('PASS: browser storage unavailable prevents POST without blocking reads or drafts');
 
+  const cancelRoute = /api\.php\?action=companion-cancel$/;
+  const cancellations = [];
+  context.on('request',request => {
+    if (cancelRoute.test(request.url())) cancellations.push(request.postDataJSON());
+  });
+  const cancelPending = async (button='#pending-cancel') => {
+    page.once('dialog',dialog=>dialog.accept());
+    await page.click(button);
+    await page.locator(button+':enabled').waitFor({state:'attached'});
+  };
+  const slotId = () => page.evaluate(()=>CalendarStore.pending());
+  await page.route(addRoute,route=>route.abort(),{times:1});
+  await page.fill('#todo-input','missing draft');
+  await page.click('#todo-form button');
+  await page.locator('#todo-error').filter({hasText:'保存結果が不明'}).waitFor();
+  const lostId = observed.at(-1).id;
+  await page.reload();
+  await page.locator('#pending-text').filter({hasText:lostId}).waitFor();
+  assert.equal(await page.inputValue('#todo-input'),'');
+  await page.fill('#todo-input','unrelated todo');
+  await page.click('#todo-form button');
+  await page.locator('#todo-error').filter({hasText:lostId}).waitFor();
+  assert.equal(observed.at(-1).id,lostId);
+  page.once('dialog',dialog=>dialog.dismiss());
+  await page.click('#pending-cancel');
+  assert.equal(cancellations.length,0);
+  for (const json of [{saved:false,cancelled:true,requestId:'wrong-id'},{saved:false,requestId:lostId}]) {
+    await page.route(cancelRoute,route=>route.fulfill({json}),{times:1});
+    await cancelPending();
+    await page.locator('#pending-text').filter({hasText:'取消結果を確認できません'}).waitFor();
+    assert.equal(await slotId(),lostId);
+  }
+  await cancelPending();
+  await page.locator('#pending-text').filter({hasText:'取消済み'}).waitFor();
+  assert.deepEqual(cancellations,[{requestId:lostId},{requestId:lostId},{requestId:lostId}]);
+  assert.equal(await slotId(),undefined);
+  assert.equal(await page.inputValue('#todo-input'),'unrelated todo');
+  await page.click('#todo-form button');
+  await page.locator('#todo-list').filter({hasText:'unrelated todo'}).waitFor();
+  assert.notEqual(observed.at(-1).id,lostId);
+  assert.equal(await page.locator('#todo-list').getByText(/missing draft/).count(),0);
+  console.log('PASS: lost draft after reload; dismissal and unconfirmed responses retain ID; terminal cancellation allows new Todo');
+
+  await openBatch(page);
+  await page.fill('#batch-json',JSON.stringify({todos:[{date,title:'already saved batch'}]}));
+  await page.click('#batch-preview');
+  await page.locator('#batch-confirm:enabled').waitFor();
+  const committedId = await page.inputValue('#batch-id');
+  await page.route(addRoute,async route=>{
+    assert.ok((await route.fetch()).ok());
+    await route.abort();
+  },{times:1});
+  await page.route(receiptRoute,route=>route.abort(),{times:1});
+  await page.click('#batch-confirm');
+  await page.locator('#batch-message').filter({hasText:'保存結果が不明'}).waitFor();
+  await cancelPending('#batch-cancel');
+  await page.locator('#batch-message').filter({hasText:'登録済み：予定0件・Todo1件'}).waitFor();
+  assert.deepEqual(cancellations.at(-1),{requestId:committedId});
+  assert.equal(await slotId(),undefined);
+  await page.click('#batch-close');
+  await page.locator('#todo-list').filter({hasText:'already saved batch'}).waitFor();
+  await page.click('#pending-close');
+  console.log('PASS: cancelling a committed batch displays its receipt and preserves the saved item');
+
+  const slowTab = await newPage();
+  let deliverLate;
+  const releaseLate = new Promise(resolve=>{deliverLate=resolve;});
+  await slowTab.route(addRoute,async route=>{
+    await releaseLate;
+    await route.continue();
+  },{times:1});
+  const started = slowTab.waitForRequest(addRoute);
+  await slowTab.fill('#todo-input','delayed original');
+  await slowTab.click('#todo-form button');
+  const delayedId = (await started).postDataJSON().id;
+  await page.reload();
+  await page.locator('#pending-text').filter({hasText:delayedId}).waitFor();
+  await page.route(cancelRoute,async route=>{
+    assert.ok((await route.fetch()).ok());
+    await route.abort();
+  },{times:1});
+  await cancelPending();
+  await page.locator('#pending-text').filter({hasText:'取消結果を確認できません'}).waitFor();
+  assert.equal(await slotId(),delayedId);
+  await page.click('#pending-check');
+  await page.locator('#pending-text').filter({hasText:'取消済み'}).waitFor();
+  assert.equal(await slotId(),undefined);
+  await page.route(addRoute,route=>route.abort(),{times:1});
+  await page.fill('#todo-input','new pending');
+  await page.click('#todo-form button');
+  await page.locator('#todo-error').filter({hasText:'保存結果が不明'}).waitFor();
+  const newerId = await slotId();
+  assert.ok(newerId && newerId !== delayedId);
+  const late = slowTab.waitForResponse(addRoute);
+  deliverLate();
+  assert.equal((await late).status(),409);
+  await slowTab.locator('#todo-error').filter({hasText:'取消済み'}).waitFor();
+  assert.equal(await slotId(),newerId);
+  await slowTab.close();
+  await cancelPending();
+  await page.locator('#pending-text').filter({hasText:'取消済み'}).waitFor();
+  await page.reload();
+  await page.locator('#todo-list').filter({hasText:'already saved batch'}).waitFor();
+  assert.equal(await page.locator('#todo-list').getByText(/delayed original/).count(),0);
+  console.log('PASS: lost cancellation reply rechecked; late POST rejected without releasing newer pending ID');
+
   const cookie=(await context.cookies()).find(x=>x.name==='calendar_remember');
   assert.ok(cookie.secure && cookie.httpOnly && cookie.sameSite==='Strict');
   await context.clearCookies({name:'calendar_session'});
