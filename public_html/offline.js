@@ -57,6 +57,7 @@ window.CalendarOffline = (() => {
   }
 
   function render(saved) {
+    if (offline && window.CalendarOfflineMonth) return window.CalendarOfflineMonth(saved,saved && syncJst.format(saved.savedAt));
     const field = get('offline-date');
     const today = dayJst();
     const events = get('offline-events');
@@ -150,12 +151,39 @@ window.CalendarOffline = (() => {
   }
 
   async function prepareShell() {
-    let timeout;
+    const workers = navigator.serviceWorker;
+    let timeout,check,port,activating;
+    const limit = new Promise((_,reject) => { timeout = setTimeout(reject,15000); });
     try {
-      const ready = navigator.serviceWorker.register('offline-worker.js').then(() => navigator.serviceWorker.ready);
-      const registered = await Promise.race([ready,new Promise((_,reject) => { timeout = setTimeout(reject,15000); })]);
+      const registered = await Promise.race([workers.register('offline-worker.js'),limit]);
       if (registered.scope !== new URL('./',location.href).href) throw new Error();
-    } finally { clearTimeout(timeout); }
+      const ready = new Promise(resolve => {
+        check = () => {
+          const worker = registered.active;
+          activating?.removeEventListener('statechange',check);
+          if (!worker) return;
+          if (worker.state === 'activating') {
+            activating = worker;
+            worker.addEventListener('statechange',check,{once:true});
+            return;
+          }
+          if (worker.state !== 'activated') return;
+          port?.close();
+          const channel = new MessageChannel();
+          port = channel.port1;
+          port.onmessage = event => { if (event.data === 'month-v1') resolve(); };
+          worker.postMessage('calendar-month-ready',[channel.port2]);
+        };
+        workers.addEventListener('controllerchange',check);
+        check();
+      });
+      await Promise.race([ready,limit]);
+    } finally {
+      clearTimeout(timeout);
+      activating?.removeEventListener('statechange',check);
+      if (check) workers.removeEventListener('controllerchange',check);
+      port?.close();
+    }
   }
 
   function sanitized(data,prior) {
@@ -224,7 +252,9 @@ window.CalendarOffline = (() => {
     if (event.data === 'cleared') { current++; enabled = pending = false; render(null); }
     update();
   };
-  get('offline-delete').addEventListener('click',clear);
+  get('offline-delete').addEventListener('click',() => {
+    if (!offline || confirm('この端末の保存一覧を削除しますか？ サーバーの予定とTodoは削除されません。')) clear();
+  });
   if (offline) {
     let checking = false;
     async function reconnect(open = true) {
@@ -242,7 +272,7 @@ window.CalendarOffline = (() => {
       } catch {}
       finally { checking = false; }
     }
-    get('offline-date').addEventListener('change',() => update());
+    get('offline-date')?.addEventListener('change',() => update());
     window.addEventListener('online',() => reconnect());
     document.addEventListener('visibilitychange',() => { if (!document.hidden) { update(); reconnect(); } });
     window.addEventListener('pageshow',event => { if (event.persisted) { update(); reconnect(); } });

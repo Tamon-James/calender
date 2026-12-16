@@ -1,28 +1,73 @@
 <!doctype html>
 <html lang="ja">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>オフラインの予定とTodo</title>
-<script src="offline.js" defer></script>
-<style>
-[hidden] { display: none !important; }
-body { font: 1rem/1.55 system-ui, sans-serif; margin: 1rem; overflow-wrap: anywhere; }
-input, button, a { font: inherit; display: block; padding: .6rem; margin-block: .5rem; }
-main { max-width: 40rem; margin: auto; }
-#offline-info { border-inline-start: .35rem solid #145a78; background: #eaf4fa; color: #183240; font-weight: 600; padding: .8rem; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>カレンダー｜オフライン閲覧</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="offline-month.css">
+  <script src="calendar-core.js" defer></script>
+  <script src="offline-month.js" defer></script>
+  <script src="offline.js" defer></script>
 </head>
 <body id="offline-page">
-<main>
-<h1>オフライン閲覧</h1>
-<p id="offline-info" role="status" aria-atomic="true"></p>
-<p id="offline-coverage"></p>
-<label id="offline-date-label" hidden>閲覧する日 <input type="date" id="offline-date"></label>
-<h2>予定</h2><ul id="offline-events"></ul>
-<h2>Todo</h2><ul id="offline-todos"></ul>
-<a href="./">オンライン画面を開く</a>
-<button type="button" id="offline-delete" hidden>オフにして保存一覧を削除</button>
-</main>
+  <section id="offline-empty" hidden>
+    <h1>カレンダー</h1>
+    <p>オフラインで表示できる保存データがありません。接続後、設定から同期してください。</p>
+    <a href="./">オンライン画面を開く</a>
+  </section>
+  <main class="workspace" hidden>
+    <section class="calendar" aria-label="月カレンダー（閲覧専用）">
+      <div class="calendar-toolbar">
+        <div class="month-navigation"><button id="prev" aria-label="前の月">‹</button><h1><button id="pick-month" type="button" aria-haspopup="dialog" aria-controls="month-picker" aria-describedby="month-picker-hint"><span id="month-title" aria-live="polite" aria-atomic="true"></span></button></h1><span id="month-picker-hint" class="visually-hidden">表示する年月を選択</span><button id="next" aria-label="次の月">›</button></div>
+        <div class="toolbar-actions"><button id="account" aria-label="設定・最終同期日時と保存範囲" aria-haspopup="dialog" aria-controls="offline-details">設定</button><button id="refresh" disabled aria-label="予定を再読込（接続が必要です）">↻</button><button id="show-keyboard-help" aria-label="キーボード操作" title="キーボード操作 (?)">?</button><button id="today">今日</button><button class="primary" id="add" disabled aria-label="予定の追加には接続が必要です">＋<span> 予定</span></button></div>
+      </div>
+      <div class="weekdays" aria-hidden="true"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
+      <div id="weeks" class="weeks"></div>
+    </section>
+    <aside class="agenda" aria-label="選択した日の予定">
+      <div class="agenda-heading">
+        <h2 id="selected-title"></h2>
+        <button id="toggle-day-todo" type="button" aria-controls="day-todo-section" aria-expanded="false" hidden>Todoを開く</button>
+        <button id="add-day" disabled aria-label="予定の追加には接続が必要です">＋</button>
+        <button id="close-agenda" aria-label="予定一覧を閉じる">×</button>
+      </div>
+      <div class="day-content">
+        <p id="offline-day-status" hidden>選択した日付は未同期です。</p>
+        <section id="day-todo-section" class="todo-section" aria-labelledby="todo-heading">
+          <h3 id="todo-heading">Todo</h3>
+          <div id="todo-form"><input id="todo-input" disabled aria-label="Todoの追加には接続が必要です" placeholder="やることを追加"><button disabled>追加</button></div>
+          <div id="offline-todos"></div>
+        </section>
+        <h3 class="day-section-title">予定</h3>
+        <div id="offline-events"></div>
+      </div>
+    </aside>
+  </main>
+  <dialog id="month-picker" aria-labelledby="month-picker-title">
+    <form id="month-picker-form" method="dialog">
+      <h2 id="month-picker-title">表示する年月</h2>
+      <div class="month-picker-fields">
+        <label>年<input id="pick-year" type="number" min="1900" max="2100" step="1" inputmode="numeric" required autofocus></label>
+        <label>月<select id="pick-month-number" required><option value="1">1月</option><option value="2">2月</option><option value="3">3月</option><option value="4">4月</option><option value="5">5月</option><option value="6">6月</option><option value="7">7月</option><option value="8">8月</option><option value="9">9月</option><option value="10">10月</option><option value="11">11月</option><option value="12">12月</option></select></label>
+      </div>
+      <div class="month-picker-actions"><button id="cancel-month-picker" type="button">キャンセル</button><button class="primary" type="submit">移動</button></div>
+    </form>
+  </dialog>
+  <dialog id="keyboard-help" aria-labelledby="keyboard-help-title">
+    <div class="editor-toolbar"><h2 id="keyboard-help-title">キーボード操作</h2><button id="close-keyboard-help">閉じる</button></div>
+    <div class="details-body"><p>日付にフォーカスして矢印キーで日付を移動できます。Shift＋左右矢印で月移動、Tで今日を表示します。</p></div>
+  </dialog>
+  <dialog id="offline-details" aria-labelledby="offline-title">
+    <h2 id="offline-title">オフライン・閲覧専用</h2>
+    <p id="offline-info"></p>
+    <p id="offline-coverage"></p>
+    <p>予定とTodoは同期時点の内容です。日付の「?」は未同期を示します。変更や持ち越しには接続が必要です。予定の色・メモ・URLは保存しません。</p>
+    <a href="./">オンライン画面を開く</a>
+    <button type="button" id="offline-delete" hidden>オフにして保存一覧を削除</button>
+    <button type="button" id="close-offline-details" autofocus>閉じる</button>
+  </dialog>
+  <p id="offline-toast" role="status" aria-atomic="true" hidden></p>
 </body>
 </html>

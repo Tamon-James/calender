@@ -1,0 +1,19 @@
+#offline-empty { padding: 1rem; }
+#offline-toast { position: fixed; z-index: 5; inset-inline: 8px; bottom: max(16px,env(safe-area-inset-bottom,0px)); margin: 0 auto; width: fit-content; max-width: calc(100vw - 16px); border-radius: 8px; padding: 10px 14px; font-size: 14px; line-height: 1.45; color: white; background: #243746; text-align: center; pointer-events: none; }
+#offline-page .date-cell.not-synced::after { content: "?"; font-size: 11px; line-height: 18px; color: #637184; margin-inline-start: 1px; }
+#offline-page .date-cell.not-synced.selected { box-shadow: inset 0 0 0 2px #187fba; }
+#offline-details { padding: 18px; color: #17222a; font-size: 15px; line-height: 1.6; margin: auto; width: min(400px,calc(100% - 28px)); height: auto; max-height: 95dvh; overflow: auto; }
+#offline-details h2 { margin: 0; font-size: 18px; }
+#offline-details a, #offline-details button { display: block; min-height: 44px; line-height: 1.5; padding: 10px 12px; margin-top: 6px; width: 100%; text-align: center; }
+#offline-delete { color: #874343; }
+#offline-info { font-weight: 600; }
+#offline-page #offline-day-status { margin: 0; color: #575f66; }
+#offline-page .agenda-event { padding-block: 9px; overflow-wrap: anywhere; }
+#offline-page .agenda-event time { margin-right: 8px; font-size: 13px; }
+#offline-page .agenda-event strong { font-size: 14px; }
+#offline-page #offline-todos p { margin-block: .5rem; font-size: 14px; overflow-wrap: anywhere; }
+#offline-page #weeks { touch-action: pan-y pinch-zoom; }
+#offline-page .event-bar { color: white; background: #4f6c83; }
+#offline-page .agenda-event { --event-color: #4f6c83; }
+#offline-page .event-open { cursor: default; }
+#offline-page .agenda-event .event-dates { display: block; }
