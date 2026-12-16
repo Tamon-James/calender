@@ -129,6 +129,24 @@ window.CalendarOffline = (() => {
     }
   }
 
+  async function readSession(read) {
+    if (!available) return read();
+    const checkpoint = () => transact(row => row && {id:row.id,username:row.username},'readonly').catch(() => null);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const version = current;
+      const previous = checkpoint();
+      const reply = await read();
+      if (!reply.response.ok && ![401,403].includes(reply.response.status)) return reply;
+      const [before,after] = await Promise.all([previous,checkpoint()]);
+      const identity = reply.response.ok && reply.result;
+      if (!after && !identity?.authenticated) return reply;
+      const sameOwner = identity?.authenticated && identity.role === 'owner' && before?.username === identity.username && after?.username === identity.username;
+      if (version === current && (before?.id === after?.id || sameOwner)) return reply;
+      hidePreview();
+    }
+    throw new Error('別のタブでログイン状態が変わりました。画面を開き直してください。');
+  }
+
   async function session(data) {
     owner = data.authenticated && data.role === 'owner' ? data.username : null;
     get('offline-controls').hidden = !owner || !available;
@@ -171,7 +189,7 @@ window.CalendarOffline = (() => {
           port?.close();
           const channel = new MessageChannel();
           port = channel.port1;
-          port.onmessage = event => { if (event.data === 'month-v1') resolve(); };
+          port.onmessage = event => { if (event.data === 'month-v2') resolve(); };
           worker.postMessage('calendar-month-ready',[channel.port2]);
         };
         workers.addEventListener('controllerchange',check);
@@ -261,10 +279,12 @@ window.CalendarOffline = (() => {
       if (checking || !navigator.onLine || document.hidden) return;
       checking = true;
       try {
-        const response = await fetch('api.php?action=session',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout?.(10000)});
+        const {response,result:identity} = await readSession(async () => {
+          const response = await fetch('api.php?action=session',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout?.(10000)});
+          return {response,result:response.ok ? await response.json() : null};
+        });
         if (response.status === 401 || response.status === 403) { await clear(); return; }
         if (!response.ok) return;
-        const identity = await response.json();
         if (typeof identity?.authenticated !== 'boolean') return;
         const savedOwner = await transact(row => row?.username,'readonly');
         if (!identity.authenticated || identity.role !== 'owner' || savedOwner !== identity.username) await clear();
@@ -285,5 +305,5 @@ window.CalendarOffline = (() => {
     });
     update();
   }
-  return {snapshot,session,clear,schedule,hidePreview,enabled:() => enabled};
+  return {snapshot,session,readSession,clear,schedule,hidePreview,enabled:() => enabled};
 })();

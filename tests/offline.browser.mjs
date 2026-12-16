@@ -40,6 +40,47 @@ try {
     return result;
   };
   page.setDefaultTimeout(12000);
+  for (const [path,expire] of [['',false],['offline.html',false],['',true]]) {
+    const pair = await browser.newContext({ignoreHTTPSErrors:true,timezoneId:'Asia/Tokyo'});
+    const active = await pair.newPage();
+    await active.goto(root);
+    await active.waitForSelector('#auth-submit:enabled');
+    const waiting = await pair.newPage();
+    await waiting.addInitScript(() => {
+      const original = window.fetch.bind(window);
+      const gate = new Promise(resolve => { window.releaseSession = resolve; });
+      window.sessionChecks = [];
+      window.fetch = async (...args) => {
+        const response = await original(...args);
+        if (new URL(response.url).searchParams.get('action') === 'session') {
+          window.sessionChecks.push((await response.clone().json()).authenticated);
+          if (window.sessionChecks.length === 1) await gate;
+        }
+        return response;
+      };
+    });
+    await waiting.goto(root + path);
+    await waiting.waitForFunction(() => window.sessionChecks.length === 1);
+    await active.fill('#auth-user',username);
+    await active.fill('#auth-password',password);
+    await active.click('#auth-submit');
+    await active.click('#account');
+    await active.click('#offline-save');
+    const optIn = () => active.evaluate(async () => [CalendarOffline.enabled(),Boolean(await CalendarOffline.snapshot())]);
+    await until(optIn,flags => flags.every(Boolean));
+    if (expire) {
+      const cookie = (await pair.cookies(root)).find(item => item.name === 'calendar_session');
+      fixture('expire-session',{session:cookie.value});
+    }
+    await waiting.evaluate(() => window.releaseSession());
+    await waiting.waitForFunction(() => window.sessionChecks.length >= 2,null,{timeout:5000});
+    assert.deepEqual(await waiting.evaluate(() => window.sessionChecks),[false,!expire]);
+    if (!path) await waiting.waitForSelector(expire ? '#auth-submit:enabled' : '#account');
+    await until(optIn,flags => flags.every(flag => flag === !expire));
+    assert.equal(await active.evaluate(async () => (await (await fetch('api.php?action=session')).json()).authenticated),!expire);
+    await pair.close();
+  }
+
   await page.goto(root);
   await page.waitForSelector('#auth-submit:enabled');
   assert.equal(await page.evaluate(async () => (await fetch('api.php?action=offline-snapshot')).status),401);
