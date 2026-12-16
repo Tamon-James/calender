@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#ffffff">
   <title>カレンダー</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="calendar-core.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=month-1">
+  <script src="calendar-core.js?v=month-1" defer></script>
   <script src="offline.js" defer></script>
   <script src="store.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="app.js?v=month-1" defer></script>
   <script src="todos.js" defer></script>
   <script src="companion-batch.js" defer></script>
 </head>
@@ -23,7 +23,7 @@
   <main class="workspace" hidden>
     <section class="calendar" aria-label="月カレンダー">
       <div class="calendar-toolbar">
-        <div class="month-navigation"><button id="prev" aria-label="前の月">‹</button><h1 id="month-title" aria-live="polite"></h1><button id="next" aria-label="次の月">›</button></div>
+        <div class="month-navigation"><button id="prev" aria-label="前の月">‹</button><h1><button id="pick-month" type="button" aria-haspopup="dialog" aria-controls="month-picker" aria-describedby="month-picker-hint"><span id="month-title" aria-live="polite" aria-atomic="true"></span></button></h1><span id="month-picker-hint" class="visually-hidden">表示する年月を選択</span><button id="next" aria-label="次の月">›</button></div>
         <div class="toolbar-actions"><button id="account" aria-label="アカウントとデータ" title="アカウントとデータ">設定</button><button id="refresh" aria-label="予定を再読込" title="予定を再読込">↻</button><button id="show-keyboard-help" aria-label="キーボード操作" title="キーボード操作 (?)">?</button><button id="today">今日</button><button class="primary" id="add">＋<span> 予定</span></button></div>
       </div>
       <section id="pending-save" hidden>
@@ -37,6 +37,16 @@
     </section>
     <aside class="agenda" aria-label="選択した日の予定"><div class="agenda-heading"><h2 id="selected-title"></h2><button id="add-day" aria-label="選択した日に予定を追加">＋</button><button id="close-agenda" aria-label="予定一覧を閉じる">×</button></div><div class="day-content"><section class="todo-section" aria-labelledby="todo-heading"><h3 id="todo-heading">Todo</h3><form id="todo-form"><input id="todo-input" aria-label="選択日のTodo" placeholder="やることを追加" maxlength="200" required autocomplete="off"><button type="submit">追加</button></form><p id="todo-error" role="status"></p><div id="todo-list"></div></section><h3 class="day-section-title">予定</h3><div id="agenda-list"></div></div></aside>
   </main>
+  <dialog id="month-picker" aria-labelledby="month-picker-title">
+    <form id="month-picker-form">
+      <h2 id="month-picker-title">表示する年月</h2>
+      <div class="month-picker-fields">
+        <label>年<input id="pick-year" type="number" min="1900" max="2100" step="1" inputmode="numeric" required autofocus></label>
+        <label>月<select id="pick-month-number" required><option value="1">1月</option><option value="2">2月</option><option value="3">3月</option><option value="4">4月</option><option value="5">5月</option><option value="6">6月</option><option value="7">7月</option><option value="8">8月</option><option value="9">9月</option><option value="10">10月</option><option value="11">11月</option><option value="12">12月</option></select></label>
+      </div>
+      <div class="month-picker-actions"><button id="cancel-month-picker" type="button">キャンセル</button><button class="primary" type="submit">移動</button></div>
+    </form>
+  </dialog>
   <p id="status" role="status" hidden></p>
   <dialog id="auth-dialog" aria-labelledby="auth-title"><form id="auth-form"><h1 id="auth-title">ログイン</h1><label>ユーザー名<input id="auth-user" autocomplete="username" required maxlength="64"></label><label>パスワード<input id="auth-password" type="password" autocomplete="current-password" required maxlength="72"></label><label id="auth-remember-label" hidden><input id="auth-remember" type="checkbox">このブラウザでログインを維持する（専用アカウントのみ・最長30日）</label><p id="auth-error" role="alert"></p><button id="auth-submit" class="primary" type="submit">ログイン</button><button id="auth-retry" type="button">接続を再確認</button><button id="legacy-export" type="button">旧ブラウザー予定を書き出す</button></form></dialog>
   <dialog id="account-dialog" aria-labelledby="account-title"><div class="editor-toolbar"><h2 id="account-title">アカウントとデータ</h2><button id="close-account">閉じる</button></div><div class="account-body"><p id="account-user"></p><div class="account-actions"><button id="export-events">予定をJSONで書き出す</button><button id="import-local">旧ブラウザー予定を取り込む</button><label class="file-label">JSONファイルを取り込む<input id="import-file" type="file" accept="application/json,.json"></label></div>

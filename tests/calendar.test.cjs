@@ -81,3 +81,15 @@ test('色に応じて文字色を切り替える', () => {
   assert.equal(C.foreground('#ffffff'),'#111820');
   assert.equal(C.foreground('#000000'),'#ffffff');
 });
+
+test('month picker uses the first day and validates calendar limits', () => {
+  assert.equal(C.monthStartKey(1900,1),'1900-01-01');
+  assert.equal(C.monthStartKey(2028,2),'2028-02-01');
+  assert.equal(C.monthStartKey(2100,12),'2100-12-01');
+  for (const pair of [[1899,12],[2101,1],[2026,0],[2026,13],[2026.5,1],[2026,NaN]]) assert.equal(C.monthStartKey(...pair),null);
+});
+test('month swipe rejects taps, short drags and vertical or diagonal movements', () => {
+  assert.equal(C.monthSwipeOffset(-90,8),1);
+  assert.equal(C.monthSwipeOffset(90,-8),-1);
+  for (const point of [[0,0],[49,0],[3,90],[65,55],[-65,55]]) assert.equal(C.monthSwipeOffset(...point),0);
+});
