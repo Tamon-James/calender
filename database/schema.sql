@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS calendar_users (
     password_hash VARCHAR(255) NOT NULL,
     revision BIGINT UNSIGNED NOT NULL DEFAULT 0,
     session_version INT UNSIGNED NOT NULL DEFAULT 1,
+    todo_carry_from DATE NULL DEFAULT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY calendar_username (username)

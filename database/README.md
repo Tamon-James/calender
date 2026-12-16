@@ -20,6 +20,12 @@ phpMyAdminでカレンダー用DBを選び、「SQL」タブへ add-todos.sql �
 
 その後、public_html と app の更新ファイルをサーバーへ反映してください。Todoは日付ごとにDBへ保存されます。予定のJSON書き出しにはTodoを含めません。Todoを含むバックアップはphpMyAdminからDBをエクスポートしてください。
 
+持ち越し設定を既存DBに追加する場合は、バックアップを取り、calendar_users に todo_carry_from 列がまだない場合のみ [add-todo-carry.sql](add-todo-carry.sql) を1回実行します。新規設置では schema.sql に含まれます。未移行の環境では設定欄を表示せず、従来のTodo操作を維持します。日付の判定は日本時間で、本人の画面からの読込時に処理するため、定期実行の設定は不要です。
+
+## ちょうちん専用アクセスの追加・更新
+
+この機能は既定では無効です。ローカルのHTTPS・テスト用DBでの導入手順は [専用アクセスの試作ガイド](../tests/COMPANION.md) を参照してください。初回は `add-companion.sql`、続けて `add-companion-requests.sql` を各1回適用します。既に専用アクセスを導入している場合は後者だけを実行してください。コードを反映する前にDBをバックアップし、必要なSQLを適用します。Todo持ち越しは別の設定で、専用アクセスを有効にしなくても使えます。
+
 ## 必要なもの
 
 | 項目 | 設定内容 |

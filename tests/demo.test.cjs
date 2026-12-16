@@ -29,3 +29,47 @@ test('DB不要デモ：サンプル、予定CRUD、Todo、再読込、競合、�
   await assert.rejects(store.request('save',{event:item,version:0}),/保存できません/);
   assert.equal((await create().request('events')).events.length,3);
 });
+
+test('持ち越し：初期オフ、日本時間、数日の空き、再読込、完了・過去・未来の除外、再設定',async () => {
+  let now = '2026-12-31T14:59:59Z';
+  class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } }
+  let raw;
+  const localStorage = {getItem:() => raw,setItem:(_,value) => { raw = value; }};
+  const store = runInNewContext(readFileSync(require.resolve('../demo/store.js'),'utf8')+'\nCalendarStore',{CalendarCore,localStorage,Date:Clock,URLSearchParams,document:{addEventListener(){}}});
+  const request = store.request;
+  const list = date => request('todos&date='+date);
+  const roll = () => request('todo-roll',{});
+  const set = enabled => request('todo-carry',{enabled});
+  const add = (id,date,done=false) => request('todo-save',{id,title:id,date,done,version:0});
+  assert.equal((await list('2026-12-31')).carryEnabled,false);
+  await add('past','2026-12-30');
+  await add('active','2026-12-31');
+  await add('closed','2026-12-31',true);
+  await add('next','2027-01-01');
+  await add('future','2027-01-12');
+  assert.equal((await roll()).moved,0);
+  await set(true);
+  assert.equal((await roll()).moved,0);
+  now = '2026-12-31T15:00:00Z';
+  assert.equal((await list('2027-01-01')).carryPending,true);
+  await set(true);
+  await roll();
+  const moved = (await list('2027-01-01')).todos.find(t => t.id === 'active');
+  assert.equal(moved.version,2);
+  assert.equal((await roll()).moved,0);
+  assert.equal((await list('2026-12-30')).todos[0].id,'past');
+  assert.equal((await list('2026-12-31')).todos[0].id,'closed');
+  now = '2027-01-05T00:00:00Z';
+  await roll();
+  const current = (await list('2027-01-05')).todos;
+  assert.equal(current.filter(t => t.id === 'active').length,1);
+  assert.equal(current.find(t => t.id === 'active').version,3);
+  assert.equal(current.find(t => t.id === 'next').version,2);
+  assert.equal((await list('2027-01-12')).todos[0].id,'future');
+  await set(false);
+  now = '2027-01-06T00:00:00Z';
+  assert.equal((await roll()).moved,0);
+  await set(true);
+  assert.equal((await roll()).moved,0);
+  assert.equal((await list('2027-01-06')).todos.length,0);
+});
