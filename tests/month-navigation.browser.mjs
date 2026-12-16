@@ -34,6 +34,21 @@ try {
     assert.equal(await title(),'2028年 2月');
     await page.click('#prev');
     assert.equal(await title(),'2028年 1月');
+    await page.click('.date-cell:not(.outside)');
+    assert.equal(await page.isVisible('#todo-input'),!mobile);
+    if (mobile) {
+      await page.click('#toggle-day-todo');
+      await page.fill('#todo-input','draft');
+      await page.click('#toggle-day-todo');
+      assert.equal(await page.isVisible('#todo-input'),false);
+      await page.setViewportSize({width:667,height:375});
+      await page.waitForFunction(() => [...document.querySelectorAll('.week')].every(week =>
+        week.style.getPropertyValue('--mobile-tracks') === '0px' && week.clientHeight >= 34));
+      await page.locator('.date-cell:not(.outside)').last().click();
+      await page.setViewportSize({width:1280,height:844});
+      await page.waitForSelector('#todo-input');
+      assert.equal(await page.isVisible('#toggle-day-todo'),false);
+    }
     assert.deepEqual(errors,[]);
     await page.close();
     console.log('PASS: month navigation',width);

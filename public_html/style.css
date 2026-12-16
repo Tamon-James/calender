@@ -18,7 +18,8 @@
   .calendar{min-height:0;overflow:hidden}
   .calendar-toolbar,.weekdays{flex-shrink:0}
   .weeks{min-height:0;overflow:hidden;--month-day-height:21px;--month-event-height:16px;--month-more-height:13px}
-  .week{flex:1 1 0;min-height:0;overflow:hidden;grid-template-rows:var(--month-day-height) repeat(var(--mobile-lanes,0),var(--month-event-height)) minmax(0,1fr)!important}
+  .weeks{overflow-y:auto}
+  .week{flex:1 1 0;min-height:calc(var(--month-day-height) + var(--month-more-height) + 2px);overflow:hidden;grid-template-rows:var(--month-day-height) var(--mobile-tracks,0px) minmax(0,1fr)!important}
   .date-cell{font-size:13px}
   .date-number{line-height:18px;min-width:18px}
   .event-bar,.event-bar.timed-single{height:15px;display:flex;flex-direction:row;gap:2px;font-size:10px;line-height:13px;padding:1px 2px}

@@ -169,7 +169,7 @@ function fitMobileWeeks() {
     const capacityFor = reserve => eventHeight > 0 ? Math.max(0, Math.floor((available - reserve) / eventHeight)) : 0;
     const allRows = capacityFor(0);
     const capacity = bars.some(bar => Number(bar.dataset.lane) >= allRows) ? capacityFor(moreHeight) : allRows;
-    week.style.setProperty('--mobile-lanes',capacity);
+    week.style.setProperty('--mobile-tracks', capacity ? `repeat(${capacity},var(--month-event-height))` : '0px');
     const counts = Array(7).fill(0);
     bars.forEach(bar => {
       bar.hidden = mobileLayout.matches && Number(bar.dataset.lane) >= capacity;
