@@ -23,7 +23,28 @@ const CalendarStore = (() => {
     if (name === 'session') return {authenticated:true,username:'デモ：このブラウザー内に保存',accountRequired:false};
     const state = read();
     if (name === 'events') return params.get('revision') === String(state.revision) ? {unchanged:true,revision:String(state.revision)} : {events:state.events,revision:String(state.revision)};
-    if (name === 'todos') return {todos:state.todos.filter(item => item.date === params.get('date'))};
+    if (['todos','todo-carry','todo-roll'].includes(name)) {
+      const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date());
+      const from = state.todoCarryFrom ?? null;
+      const pending = from !== null && from < today;
+      if (name === 'todos') return {todos:state.todos.filter(item => item.date === params.get('date')),carryEnabled:from !== null,carryPending:pending};
+      let moved = 0;
+      if (name === 'todo-carry') {
+        if (typeof data?.enabled !== 'boolean') throw new Error('持ち越しの設定が不正です。');
+        state.todoCarryFrom = data.enabled ? (from ?? today) : null;
+      } else if (pending) {
+        for (const item of state.todos) {
+          if (!item.done && item.date >= from && item.date < today) {
+            item.date = today;
+            item.version++;
+            moved++;
+          }
+        }
+        state.todoCarryFrom = today;
+      }
+      if (state.todoCarryFrom !== from) write(state);
+      return {carryEnabled:state.todoCarryFrom != null,moved};
+    }
     if (name === 'import') {
       let added = 0;
       for (const item of data.events) {

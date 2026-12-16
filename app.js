@@ -16,6 +16,23 @@ let editingVersion = 0;
 let editorSnapshot = '';
 let indentEnabled = true;
 let detailId = null;
+let suspendedDialog = null;
+const batchOpen = element('button','','予定・Todoをまとめて追加');
+batchOpen.id = 'batch-open';
+batchOpen.hidden = true;
+$('account-user').after(batchOpen);
+const enableCompanion = element('button','','専用アクセスを再開');
+enableCompanion.id = 'companion-enable';
+enableCompanion.hidden = true;
+const resetCompanion = element('form');
+resetCompanion.id = 'companion-reset';
+resetCompanion.hidden = true;
+const companionPassword = element('input');
+Object.assign(companionPassword,{type:'password',required:true,minLength:12,maxLength:72,autocomplete:'new-password'});
+const passwordLabel = element('label','','新しい専用パスワード');
+passwordLabel.append(companionPassword);
+resetCompanion.append(passwordLabel,element('button','','専用パスワードを再設定'));
+$('companion-revoke').after(enableCompanion,resetCompanion);
 const mobileLayout = window.matchMedia('(max-width: 760px)');
 function syncNoteLayout() {
   const note = $('event-note');
@@ -166,7 +183,7 @@ function renderAgenda() {
     article.style.setProperty('--event-color',item.color);
     const button = element('button','event-open');
     button.dataset.eventId = item.id;
-    button.append(element('time','',timeDescription(item)),element('strong','',item.title || 'タイトルなし'));
+    button.append(element('time','',timeDescription(item)),element('strong','',(item.title || 'タイトルなし') + (Number(item.creatorId) === 2 ? '（ちょうちん）' : '')));
     button.setAttribute('aria-label',`${item.title || 'タイトルなし'}の詳細`);
     button.addEventListener('click', () => mobileLayout.matches ? openDetails(item) : openEditor(item));
     article.append(button);
@@ -303,6 +320,10 @@ async function persist(item, deleting = false) {
   $('event-form').inert = true;
   try {
     const result = await CalendarStore.request(deleting ? 'delete' : 'save', deleting ? {id:editing, version:editingVersion} : {event:item,version:editingVersion});
+    if (result.replayed) {
+      revision = null;
+      return 'refresh';
+    }
     events = events.filter(existing => existing.id !== (deleting ? editing : item.id));
     if (!deleting) events.push(C.normalize(result.event));
     revision = null;
@@ -327,11 +348,13 @@ $('event-form').addEventListener('submit', async event => {
   try {
     item = C.normalize({id:editing || crypto.randomUUID(),title,date:$('event-date').value,endDate:$('event-end-date').value,time:$('all-day').checked ? '' : $('event-time').value,endTime:$('all-day').checked ? '' : $('event-end-time').value,color:$('event-color').value,note:$('event-note').value,links});
   } catch (error) { formError(`保存できません。開始・終了の順序をご確認ください。${error.message}`); return; }
-  if (!await persist(item)) return;
+  const saved = await persist(item);
+  if (!saved) return;
   selected = item.date;
   view = C.parseDate(selected);
   $('editor').close();
   render();
+  if (saved === 'refresh') await loadEvents(true);
   if (!mobileLayout.matches) focusSelectedDate();
 });
 $('event-title').addEventListener('input', () => $('event-title').setCustomValidity(''));
@@ -449,25 +472,41 @@ async function checkSession() {
       authenticated = false;
       events = [];
       revision = null;
-      for (const id of ['editor','details','account-dialog']) $(id).close();
+      suspendedDialog ||= ['editor','batch-dialog'].find(id => $(id).open);
+      for (const id of ['editor','details','account-dialog','batch-dialog']) $(id).close();
       render();
       document.querySelector('.workspace').hidden = true;
       if (!$('auth-dialog').open) $('auth-dialog').showModal();
     }
-    $('auth-error').textContent = session.accountRequired ? '管理者によるアカウント作成が必要です。database/README.mdの手順をご確認ください。' : '';
+    $('auth-error').textContent = session.accountRequired ? '管理者によるアカウント作成が必要です。database/README.mdの手順をご確認ください。' : !session.authenticated && $('account-user').textContent ? 'ログイン期限が切れました。同じアカウントで再ログインすると入力を続けられます。' : '';
     $('auth-submit').disabled = !!session.accountRequired;
   } catch (error) {
     $('auth-error').textContent = error.message;
     if (!$('auth-dialog').open) $('auth-dialog').showModal();
   }
 }
+function clearAccountState() {
+  suspendedDialog = null;
+  $('editor').close();
+  $('details').close();
+  $('event-form').reset();
+  $('link-fields').replaceChildren();
+  $('sharing-list').replaceChildren();
+  $('password-form').reset();
+  $('companion-form').reset();
+  resetCompanion.reset();
+  window.CompanionBatch?.clear();
+  window.CalendarTodos?.clearDrafts?.();
+}
 async function signedIn(session) {
+  if ($('account-user').textContent && ($('account-user').textContent !== session.username || companionRole !== (session.role === 'companion'))) clearAccountState();
   authenticated = true;
   companionRole = session.role === 'companion';
   companionPrototype = !!session.companionPrototype;
   document.querySelector('.account-actions').hidden = companionRole;
   $('password-form').hidden = companionRole || $('account').dataset.demo === 'true';
   $('legacy-export').hidden = companionRole;
+  batchOpen.hidden = !companionRole;
   $('companion-admin').hidden = !companionPrototype || companionRole;
   $('auth-remember').checked = false;
   $('account-user').textContent = session.username;
@@ -475,6 +514,10 @@ async function signedIn(session) {
   $('auth-dialog').close();
   $('auth-password').value = '';
   await loadEvents(true);
+  if (authenticated && suspendedDialog) {
+    $(suspendedDialog).showModal();
+    suspendedDialog = null;
+  }
 }
 async function handleAuthError(error) {
   if (error.status !== 401 && error.status !== 403) return;
@@ -501,6 +544,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && Da
 $('logout').addEventListener('click', async () => {
   try {
     await CalendarStore.request('logout',{});
+    clearAccountState();
+    $('account-user').textContent = '';
     authenticated = false;
     events = [];
     revision = null;
@@ -586,7 +631,9 @@ async function companionStatus() {
   const result = await CalendarStore.request('companion-status');
   $('companion-status').textContent = result.account ? result.account.username + (Number(result.account.companion_enabled) ? '：有効' : '：解除済み') : '未作成';
   $('companion-form').hidden = !!result.account;
-  $('companion-revoke').disabled = !result.account || !Number(result.account.companion_enabled);
+  $('companion-revoke').hidden = !result.account || !Number(result.account.companion_enabled);
+  enableCompanion.hidden = !result.account || !!Number(result.account.companion_enabled);
+  resetCompanion.hidden = !result.account;
 }
 $('account').addEventListener('click', async () => {
   if (companionPrototype && !companionRole) try { await companionStatus(); } catch (error) { $('account-message').textContent = error.message; }
@@ -605,6 +652,23 @@ $('companion-revoke').addEventListener('click', async () => {
   if (!confirm('専用アクセスを解除します。ログイン中の専用セッションも次のリクエストで失効します。')) return;
   try { await CalendarStore.request('companion-revoke',{}); await companionStatus(); }
   catch (error) { $('account-message').textContent = error.message; }
+});
+enableCompanion.addEventListener('click', async () => {
+  if (!confirm('専用アクセスを再開します。以前のログイン状態は復元されません。')) return;
+  try {
+    await CalendarStore.request('companion-enable',{});
+    await companionStatus();
+    $('account-message').textContent = '再開しました。専用アカウントで新しくログインしてください。';
+  } catch (error) { $('account-message').textContent = error.message; await handleAuthError(error); }
+});
+resetCompanion.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!confirm('専用パスワードを再設定し、すべての専用ログインを失効させます。アクセスの停止・再開状態は変更しません。')) return;
+  try {
+    await CalendarStore.request('companion-password',{password:companionPassword.value});
+    $('account-message').textContent = '専用パスワードを再設定しました。';
+  } catch (error) { $('account-message').textContent = error.message; await handleAuthError(error); }
+  finally { resetCompanion.reset(); }
 });
 $('sharing-load').addEventListener('click', async () => {
   try {

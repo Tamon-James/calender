@@ -40,6 +40,16 @@
 #auth-dialog{width:min(420px,calc(100% - 28px));height:auto;max-height:94dvh;margin:auto;background:white;padding:24px;border-radius:8px}#auth-form{display:grid;gap:16px}#auth-form h1{font-size:22px}#auth-form label,.account-body label{display:grid;gap:6px;font-size:14px}#auth-form input,.account-body input:not([type=file]){width:100%;border:1px solid #bdc6cf;border-radius:4px;padding:10px;font-size:16px}#auth-error{font-size:14px;color:#aa3030;margin:0;white-space:pre-wrap}#legacy-export{font-size:12px}#account-dialog{max-width:520px}.account-body{padding:20px;display:grid;gap:18px;background:white}.account-actions,#password-form{display:grid;gap:14px}.file-label{border:1px solid #ccd3db;padding:12px;border-radius:4px}#account-message{font-size:14px;white-space:pre-wrap}#status{max-height:25dvh;overflow:auto}#event-form[inert]{opacity:.7}@media(max-width:760px){.toolbar-actions{gap:3px}.toolbar-actions button{padding:5px 7px}.month-navigation{gap:0}.month-navigation button{padding:5px 5px}h1{font-size:16px}#auth-dialog{height:auto}}
 #auth-dialog{height:fit-content}
 
+#todo-carry-settings label{display:flex;align-items:center;gap:10px;line-height:1.6;cursor:pointer}#todo-carry-settings #todo-carry{width:18px;height:18px;flex-shrink:0;padding:0}#todo-carry-settings p{font-size:13px;line-height:1.6;margin:6px 0 0}#todo-carry-status:empty{display:none}
+
 .todo-section{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px}.todo-section h3,.day-section-title{font-size:14px;margin:0 0 10px}#todo-form{display:flex;gap:6px}#todo-input{min-width:0;width:100%;border:1px solid var(--line);border-radius:4px;padding:8px;font-size:16px}#todo-form button{flex-shrink:0}.todo-row{display:flex;gap:8px;align-items:center;min-height:42px}.todo-row label{display:flex;align-items:center;gap:8px;flex:1;min-width:0;overflow-wrap:anywhere}.todo-row input{width:18px;height:18px;flex-shrink:0}.todo-row.done span{text-decoration:line-through;color:#777}.todo-row button{border:0;padding:8px}.todo-row input,.todo-row button{cursor:pointer}#todo-error{font-size:13px;color:#aa3030;margin:6px 0}#todo-list .empty{margin:8px 0}@media(max-width:760px){.day-content{min-height:0;overflow-y:auto;overscroll-behavior:contain;flex:1}#agenda-list{overflow:visible;flex:none}.todo-section{margin-bottom:10px;padding-bottom:8px}}
 
 #auth-form #auth-remember-label,#sharing-list label{display:flex;align-items:center;gap:10px;line-height:1.6}#auth-form #auth-remember,#sharing-list input[type=checkbox]{width:18px;height:18px;flex-shrink:0;padding:0}#companion-admin,#companion-form,#sharing-list{display:grid;gap:12px}#sharing-list{max-height:40dvh;overflow:auto}
+#batch-json{width:100%;padding:10px;border:1px solid #bdc6cf;border-radius:4px;font:16px/1.5 monospace;resize:vertical}
+#batch-entries{padding-left:1.4em}
+#batch-entries li{padding-block:6px;border-bottom:1px solid #dfe1e6}
+#batch-entries li p{white-space:pre-wrap}
+#batch-dialog .account-body,#batch-dialog label{min-width:0;overflow-wrap:anywhere}
+#batch-dialog p,#batch-entries{margin:0;line-height:1.6}
+#batch-entries:empty,#batch-message:empty{display:none}
+#companion-reset{display:grid;gap:10px;margin-block:14px}
