@@ -22,7 +22,7 @@ async function until(read,accept) {
 fixture('prepare');
 fixture('seed-owner',{username,password});
 const browser = await browserType.launch(engine === 'chromium' ? {channel:'chrome',args:['--ignore-certificate-errors']} : {});
-const ctx = await browser.newContext({ignoreHTTPSErrors:true,timezoneId:'Asia/Tokyo',viewport:{width:390,height:844}});
+const ctx = await browser.newContext({ignoreHTTPSErrors:true,timezoneId:'Asia/Tokyo',hasTouch:true,viewport:{width:390,height:844}});
 try {
   const errors = [];
   ctx.on('page',p => p.on('pageerror',error => errors.push(error.message)));
@@ -68,10 +68,12 @@ try {
   assert.equal(unchanged.todos,undefined);
   await page.getByText('この端末に保存しました。',{exact:false}).waitFor();
   const cache = await page.evaluate(async () => {
-    const cache = await caches.open('calendar-offline:' + location.origin + '/:v1');
+    const shells = (await caches.keys()).filter(key => key.startsWith('calendar-offline:' + location.origin + '/:'));
+    if (shells.length !== 1) throw new Error('Expected one active shell');
+    const cache = await caches.open(shells[0]);
     return (await cache.keys()).map(k => new URL(k.url).pathname).sort();
   });
-  assert.deepEqual(cache,['/offline.html','/offline.js']);
+  assert.deepEqual(cache,['/calendar-core.js','/offline-month.css','/offline-month.js','/offline.html','/offline.js','/style.css']);
   assert.equal(JSON.stringify(await saved()).includes('保存しないメモ'),false);
   const boundary = await page.evaluate(async () => {
     const {start,end,todos} = await CalendarOffline.snapshot();
@@ -201,7 +203,7 @@ try {
   });
   await unavailable.goto(root);
   await unavailable.waitForSelector('#offline-page');
-  await unavailable.getByText('テスト用の予定',{exact:true}).waitFor();
+  await unavailable.locator('#weeks .event-bar').getByText('テスト用の予定',{exact:true}).waitFor();
   await unavailable.close();
 
   const blocked = await ctx.newPage();
@@ -228,15 +230,84 @@ try {
       db.close();
     };
   }));
+
+  const frame = () => {
+    const bounds = selector => {
+      const {x,y,width,height} = document.querySelector(selector).getBoundingClientRect();
+      return [x,y,width,height].map(Math.round);
+    };
+    return ['.calendar-toolbar','#pick-month','.toolbar-actions','.weekdays','#weeks'].map(bounds);
+  };
+  const onlineFrame = await page.evaluate(frame);
+  assert.equal(await page.locator('#offline-toast').count(),0);
   await page.close();
   await ctx.setOffline(true);
   const newPage = await ctx.newPage();
+  const unexpected = [];
+  newPage.on('request',request => {
+    const url = new URL(request.url());
+    if (request.method() !== 'GET' || (url.pathname.endsWith('/api.php') && url.searchParams.get('action') !== 'session')) {
+      unexpected.push(request.method() + ' ' + url.pathname);
+    }
+  });
+  await newPage.addInitScript(() => {
+    window.notices = 0;
+    new MutationObserver(records => {
+      for (const record of records) {
+        if (record.target.id === 'offline-toast' && record.oldValue !== null && !record.target.hidden) window.notices++;
+      }
+    }).observe(document,{subtree:true,attributes:true,attributeFilter:['hidden'],attributeOldValue:true});
+  });
+
   await newPage.goto('https://localhost:8443/');
-  await newPage.getByText('テスト用の予定',{exact:true}).waitFor();
+  await newPage.locator('#offline-toast').waitFor();
+  assert.ok((await newPage.locator('#offline-toast').innerText()).includes(oldSyncJst + '（日本時間）'));
+  assert.deepEqual(await newPage.evaluate(frame),onlineFrame);
+  const title = () => newPage.locator('#month-title').innerText();
+  const toMonth = async (year,month) => {
+    await newPage.click('#pick-month');
+    await newPage.fill('#pick-year',String(year));
+    await newPage.selectOption('#pick-month-number',String(month));
+    await newPage.click('#month-picker [type=submit]');
+    assert.equal(await title(),year + '年 ' + month + '月');
+  };
+  await toMonth(2028,2);
+  if (engine === 'chromium') {
+    const client = await ctx.newCDPSession(newPage);
+    for (const [from,to,expected] of [[310,80,3],[80,310,2]]) {
+      const {y} = await newPage.locator('#weeks').boundingBox();
+      for (const [type,x] of [['touchStart',from],['touchMove',(from+to)/2],['touchMove',to],['touchEnd',to]]) {
+        await client.send('Input.dispatchTouchEvent',{type,touchPoints:type === 'touchEnd' ? [] : [{x,y:y+60}]});
+      }
+      assert.equal(await title(),'2028年 ' + expected + '月');
+    }
+    await client.detach();
+  }
+  await newPage.click('#next');
+  assert.equal(await title(),'2028年 3月');
+  await newPage.click('#prev');
+  assert.equal(await title(),'2028年 2月');
+  await newPage.locator('#offline-toast').waitFor({state:'hidden',timeout:6000});
+  await newPage.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await newPage.setViewportSize({width:1280,height:844});
+  await toMonth(1900,1);
+  assert.equal(await newPage.locator('#prev').isDisabled(),true);
+  await toMonth(2100,12);
+  assert.equal(await newPage.locator('#next').isDisabled(),true);
+  assert.equal(await newPage.evaluate(() => window.notices),1);
+  assert.equal(await newPage.locator('#offline-toast').isVisible(),false);
+  await newPage.setViewportSize({width:390,height:844});
+
+  await newPage.click('#today');
+  await newPage.locator('#offline-events').getByText('テスト用の予定',{exact:true}).waitFor();
+  await newPage.click('#toggle-day-todo');
   await newPage.getByText('未完了：テスト用のTodo',{exact:true}).waitFor();
-  assert.match(await newPage.locator('#offline-info').innerText(),/オフライン閲覧中です。最終同期/);
+  assert.equal(await newPage.locator('#add:disabled,#add-day:disabled,#todo-input:disabled,#todo-form button:disabled').count(),4);
+  assert.equal(await newPage.locator('#editor,[contenteditable=true]').count(),0);
+  assert.equal(await newPage.evaluate(() => typeof CalendarStore),'undefined');
+  await newPage.click('#account');
   assert.ok((await newPage.locator('#offline-info').innerText()).includes(oldSyncJst + '（日本時間）'));
-  assert.equal(await newPage.locator('button').count(),1);
+  await newPage.click('#close-offline-details');
   const futureDay = await newPage.evaluate(async () => {
     const end = new Date((await CalendarOffline.snapshot()).end + 'T00:00:00Z');
     end.setUTCDate(end.getUTCDate()+1);
@@ -245,11 +316,16 @@ try {
   await newPage.clock.setFixedTime(new Date(futureDay + 'T12:00:00+09:00'));
   await newPage.reload();
   await newPage.getByText('今日は保存範囲外のため未同期です。',{exact:false}).waitFor();
-  assert.equal(await newPage.getByText('この日の項目なし',{exact:true}).count(),0);
+  await newPage.click('#today');
+  await newPage.locator('#offline-day-status').waitFor();
+  assert.equal(await newPage.getByText('予定なし',{exact:true}).count(),0);
   await newPage.clock.setFixedTime(new Date());
 
   await newPage.reload();
-  await newPage.getByText('テスト用の予定',{exact:true}).waitFor();
+  await newPage.click('#today');
+  await newPage.locator('#offline-events').getByText('テスト用の予定',{exact:true}).waitFor();
+  assert.deepEqual(unexpected,[]);
+  assert.equal(await newPage.evaluate(() => window.notices),1);
   const restored = newPage.waitForEvent('response',match);
   await ctx.setOffline(false);
   await restored;
@@ -259,6 +335,8 @@ try {
   await ctx.setOffline(true);
   await newPage.reload();
   await newPage.getByText('オフラインで表示できる保存データがありません。',{exact:false}).waitFor();
+  assert.equal(await newPage.locator('.workspace').isVisible(),false);
+  assert.equal(await newPage.evaluate(() => window.notices),0);
   assert.deepEqual(errors,[]);
   console.log('offline view: owner setup, static cache only, private field exclusion, automatic update after saving, cold navigation/reload, and cross-tab logout clearing passed');
 } finally {
