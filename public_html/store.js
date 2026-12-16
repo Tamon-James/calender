@@ -56,6 +56,7 @@ const CalendarStore = (() => {
   let notify = () => {};
 
   async function receive(action, data) {
+    const marker = window.CalendarOffline?.requestMarker?.();
     let response;
     try {
       response = await fetch(`api.php?action=${action}`, {
@@ -70,7 +71,7 @@ const CalendarStore = (() => {
     } catch {
       throw Object.assign(new Error('サーバーに接続できません。入力内容はこの画面に残っています。通信を確認して再試行してください。'),{network:true});
     }
-    if (action !== 'session' && response.status === 401) await window.CalendarOffline?.clear();
+    if (action !== 'session' && response.status === 401) await window.CalendarOffline?.clear(marker);
     let result;
     try { result = await response.json(); } catch {}
     return {response,result};

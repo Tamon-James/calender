@@ -81,6 +81,76 @@ try {
     await pair.close();
   }
 
+  const cases = [['events','owner'],['todos&date=2026-01-01','owner'],['todo-save','owner'],['events','expired'],['events','companion']];
+  for (const [action,account] of cases) {
+    const pair = await browser.newContext({ignoreHTTPSErrors:true,timezoneId:'Asia/Tokyo'});
+    const waiting = await pair.newPage();
+    if (action.startsWith('todos')) await waiting.addInitScript(() => Object.defineProperty(window,'BroadcastChannel',{value:undefined}));
+    await waiting.goto(root);
+    await waiting.waitForSelector('#auth-submit:enabled');
+    await waiting.evaluate(action => {
+      const original = window.fetch.bind(window);
+      const gate = new Promise(resolve => { window.releaseReply = resolve; });
+      window.attempts = 0;
+      window.fetch = async (...args) => {
+        const response = await original(...args);
+        if (new URL(response.url).searchParams.get('action') === action.split('&')[0]) {
+          window.attempts++;
+          await gate;
+        }
+        return response;
+      };
+      const data = action === 'todo-save' ? {id:'do-not-retry',date:'2026-01-01',title:'再送しない',done:false,version:0} : undefined;
+      window.denied = CalendarStore.request(action,data).then(() => 200,error => error.status);
+    },action);
+    await waiting.waitForFunction(() => window.attempts === 1);
+    const active = await pair.newPage();
+    await active.goto(root);
+    await active.waitForSelector('#auth-submit:enabled');
+    const signIn = async name => {
+      await active.fill('#auth-user',name);
+      await active.fill('#auth-password',password);
+      await active.click('#auth-submit');
+      await active.waitForSelector('#account');
+    };
+    await signIn(username);
+    if (account === 'companion') await active.evaluate(async password => {
+      await CalendarStore.request('companion-create',{username:'viewer',password});
+      const {start:date} = await CalendarStore.request('offline-snapshot');
+      await CalendarStore.request('todo-save',{id:'private-todo',date,title:'本人の非公開項目',done:false,version:0});
+    },password);
+    await active.click('#account');
+    await active.click('#offline-save');
+    const flags = () => active.evaluate(async () => [CalendarOffline.enabled(),Boolean(await CalendarOffline.snapshot())]);
+    await until(flags,values => values.every(Boolean));
+    if (account === 'expired') {
+      const cookie = (await pair.cookies(root)).find(item => item.name === 'calendar_session');
+      fixture('expire-session',{session:cookie.value});
+    }
+    let reader;
+    if (account === 'companion') {
+      reader = await pair.newPage();
+      await reader.goto(root + 'offline.html');
+      await reader.waitForFunction(() => document.querySelector('#offline-todos').textContent.includes('本人の非公開項目'));
+      await active.click('#logout');
+      await active.waitForSelector('#auth-submit:enabled');
+      await signIn('viewer');
+    }
+    assert.deepEqual(await waiting.evaluate(async () => {
+      window.releaseReply();
+      return [await window.denied,window.attempts];
+    }),[401,1]);
+    await until(flags,values => values.every(value => value === (account === 'owner')));
+    if (reader) {
+      await reader.waitForSelector('#offline-empty');
+      assert.equal(await reader.locator('#offline-todos').textContent(),'');
+      assert.equal(await active.locator('#offline-preview').isVisible(),false);
+    }
+    await pair.close();
+  }
+  fixture('prepare');
+  fixture('seed-owner',{username,password});
+
   await page.goto(root);
   await page.waitForSelector('#auth-submit:enabled');
   assert.equal(await page.evaluate(async () => (await fetch('api.php?action=offline-snapshot')).status),401);

@@ -15,6 +15,8 @@ window.CalendarOffline = (() => {
   let enabled = false;
   let preview = !offline;
   let current = 0;
+  let observedId;
+  const requestMarker = () => ({version:current,id:observedId});
   let timer;
   let saving = false;
   let pending = false;
@@ -106,6 +108,7 @@ window.CalendarOffline = (() => {
     const row = await transact(row => row,'readonly').catch(() => null);
     if (version !== current) return;
     const saved = row?.data;
+    observedId = row?.id;
     enabled = Boolean(owner && row?.username === owner);
     if (offline || preview) render(saved);
     get('offline-delete').hidden = offline ? !row : !enabled;
@@ -114,8 +117,17 @@ window.CalendarOffline = (() => {
     get('offline-status').textContent = message + (saved && enabled ? '最終同期：' + syncJst.format(saved.savedAt) + '（日本時間）' : '');
   }
 
-  async function clear() {
+  async function clear(marker) {
+    if (available && marker) {
+      const savedId = await transact(row => row?.id,'readonly').catch(() => null);
+      if (savedId && (marker.version !== current || savedId !== marker.id)) {
+        hidePreview();
+        try { await verifyOwner(); } catch {}
+        return;
+      }
+    }
     current++;
+    observedId = undefined;
     enabled = pending = false;
     clearTimeout(timer);
     timer = undefined;
@@ -145,6 +157,18 @@ window.CalendarOffline = (() => {
       hidePreview();
     }
     throw new Error('別のタブでログイン状態が変わりました。画面を開き直してください。');
+  }
+
+  async function verifyOwner() {
+    const {response,result:identity} = await readSession(async () => {
+      const response = await fetch('api.php?action=session',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout?.(10000)});
+      return {response,result:response.ok ? await response.json() : null};
+    });
+    if (response.status === 401 || response.status === 403) { await clear(); return false; }
+    if (!response.ok || typeof identity?.authenticated !== 'boolean') return false;
+    const savedOwner = await transact(row => row?.username,'readonly');
+    if (!identity.authenticated || identity.role !== 'owner' || savedOwner !== identity.username) await clear();
+    return true;
   }
 
   async function session(data) {
@@ -234,6 +258,7 @@ window.CalendarOffline = (() => {
         return next;
       });
       if (!entry || initial !== current) return;
+      observedId = entry.id;
       enabled = true;
       get('offline-delete').hidden = false;
       get('offline-status').textContent = '同期中です。';
@@ -244,11 +269,11 @@ window.CalendarOffline = (() => {
         credentials:'same-origin',cache:'no-store',redirect:'error',headers,signal:AbortSignal.timeout?.(15000)
       });
       if (initial !== current) return;
-      if (response.status === 401 || response.status === 403) { await clear(); return; }
+      if (response.status === 401 || response.status === 403) { await clear({version:initial,id:entry.id}); return; }
       if (!response.ok) throw new Error();
       const body = await response.json();
       if (typeof body?.username !== 'string') throw new Error();
-      if (body.username !== owner) { await clear(); return; }
+      if (body.username !== owner) { await clear({version:initial,id:entry.id}); return; }
       const data = sanitized(body,entry.data);
       const stored = await transact((row,store) => {
         if (initial !== current || entry.id !== row?.id || pending) return false;
@@ -279,16 +304,7 @@ window.CalendarOffline = (() => {
       if (checking || !navigator.onLine || document.hidden) return;
       checking = true;
       try {
-        const {response,result:identity} = await readSession(async () => {
-          const response = await fetch('api.php?action=session',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout?.(10000)});
-          return {response,result:response.ok ? await response.json() : null};
-        });
-        if (response.status === 401 || response.status === 403) { await clear(); return; }
-        if (!response.ok) return;
-        if (typeof identity?.authenticated !== 'boolean') return;
-        const savedOwner = await transact(row => row?.username,'readonly');
-        if (!identity.authenticated || identity.role !== 'owner' || savedOwner !== identity.username) await clear();
-        if (open) location.replace('./');
+        if (await verifyOwner() && open) location.replace('./');
       } catch {}
       finally { checking = false; }
     }
@@ -305,5 +321,5 @@ window.CalendarOffline = (() => {
     });
     update();
   }
-  return {snapshot,session,readSession,clear,schedule,hidePreview,enabled:() => enabled};
+  return {snapshot,session,readSession,requestMarker,clear,schedule,hidePreview,enabled:() => enabled};
 })();
