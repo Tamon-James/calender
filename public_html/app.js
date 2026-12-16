@@ -371,7 +371,59 @@ $('delete').addEventListener('click', async () => {
   if (await persist(null,true)) { $('editor').close(); render(); }
 });
 for (const id of ['add','add-day']) $(id).addEventListener('click', () => openEditor());
-for (const [id,offset] of [['prev',-1],['next',1]]) $(id).addEventListener('click', () => { view = new Date(view.getFullYear(),view.getMonth() + offset,1); selected = C.dateKey(view); render(); });
+function showMonth(year, month) {
+  const key = C.monthStartKey(year, month);
+  if (!key) return;
+  selected = key;
+  view = C.parseDate(key);
+  render();
+}
+function turnMonth(offset) {
+  const target = new Date(view.getFullYear(), view.getMonth() + offset, 1);
+  showMonth(target.getFullYear(), target.getMonth() + 1);
+}
+for (const [id,offset] of [['prev',-1],['next',1]]) $(id).addEventListener('click', () => turnMonth(offset));
+$('pick-month').addEventListener('click', () => {
+  $('pick-year').value = view.getFullYear();
+  $('pick-month-number').value = view.getMonth() + 1;
+  $('month-picker').showModal();
+});
+$('cancel-month-picker').addEventListener('click', () => $('month-picker').close());
+$('month-picker-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const year = $('pick-year').valueAsNumber;
+  const month = Number($('pick-month-number').value);
+  if (!C.monthStartKey(year, month)) return;
+  showMonth(year, month);
+  $('month-picker').close();
+});
+let monthTouch = null;
+const calendarWeeks = $('weeks');
+calendarWeeks.addEventListener('touchstart', event => {
+  monthTouch = null;
+  if (!mobileLayout.matches || event.touches.length !== 1) return;
+  const {identifier, clientX, clientY} = event.touches[0];
+  monthTouch = {identifier, clientX, clientY};
+}, {passive:true});
+calendarWeeks.addEventListener('touchmove', event => {
+  if (!monthTouch || event.touches.length !== 1) { monthTouch = null; return; }
+  const touch = event.touches[0];
+  const dx = Math.abs(touch.clientX - monthTouch.clientX);
+  const dy = Math.abs(touch.clientY - monthTouch.clientY);
+  if (touch.identifier !== monthTouch.identifier || (dy >= 12 && dy > dx)) monthTouch = null;
+}, {passive:true});
+calendarWeeks.addEventListener('touchcancel', () => { monthTouch = null; }, {passive:true});
+calendarWeeks.addEventListener('touchend', event => {
+  const start = monthTouch;
+  monthTouch = null;
+  if (!start || !mobileLayout.matches || event.touches.length !== 0 || !event.cancelable) return;
+  const touch = [...event.changedTouches].find(touch => touch.identifier === start.identifier);
+  if (!touch) return;
+  const offset = C.monthSwipeOffset(touch.clientX - start.clientX, touch.clientY - start.clientY);
+  if (!offset) return;
+  event.preventDefault();
+  turnMonth(offset);
+}, {passive:false});
 $('today').addEventListener('click', () => { selected = C.dateKey(new Date()); view = C.parseDate(selected); render(); });
 function setExpanded(expanded) {
   document.querySelector('.notes-section').classList.toggle('expanded',expanded);
