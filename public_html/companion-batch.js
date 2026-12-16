@@ -7,20 +7,86 @@ window.CompanionBatch = (() => {
   const list = $('batch-entries');
   let staged = null;
   let busy = false;
+  const pendingBox = $('pending-save');
+  const pendingText = $('pending-text');
+  const pendingCheck = $('pending-check');
+  const pendingClose = $('pending-close');
+  const idField = $('batch-id');
+  let pendingId = '';
+  let generation = 0;
+  let checking = false;
+
+  function receiptText(result) {
+    return `登録済み：予定${result.events}件・Todo${result.todos}件（保存時点）。重複候補${result.skipped}件は除外しました。`;
+  }
+
+  function showReceipt(result,onlyIfPending = false) {
+    if (!authenticated || !companionRole || (onlyIfPending && result.requestId !== pendingId)) return;
+    generation++;
+    pendingId = result.saved ? '' : result.requestId;
+    pendingText.textContent = result.saved ? receiptText(result) :
+      `保存結果が不明です（依頼ID：${pendingId}）。記録が見つからなくても処理中の可能性があります。変更後の内容は下書きです。`;
+    pendingCheck.hidden = !!result.saved;
+    pendingClose.hidden = !result.saved;
+    pendingBox.hidden = false;
+    idField.readOnly = !!pendingId;
+    idField.value = result.requestId;
+    staged = null;
+    confirm.disabled = true;
+    list.replaceChildren();
+    if (dialog.open) message.textContent = pendingText.textContent;
+    if (result.saved) loadEvents(true);
+  }
+
+  async function restore() {
+    if (!authenticated || !companionRole || checking || busy) return;
+    const ticket = ++generation;
+    checking = true;
+    pendingCheck.disabled = true;
+    try {
+      const id = await CalendarStore.pending();
+      if (ticket !== generation || !authenticated || !companionRole) return;
+      if (!id && !pendingId) return;
+      const target = id || pendingId;
+      showReceipt({requestId:target,saved:false});
+      const lookup = generation;
+      const result = await CalendarStore.checkReceipt(target);
+      if (lookup === generation) showReceipt(result);
+    } catch (error) {
+      if (ticket === generation && authenticated && companionRole) {
+        pendingText.textContent = error.message;
+        pendingCheck.hidden = false;
+        pendingClose.hidden = true;
+        pendingBox.hidden = false;
+      }
+      if (error.status === 401 || error.status === 403) await handleAuthError(error);
+    } finally {
+      checking = false;
+      pendingCheck.disabled = false;
+    }
+  }
+
+  CalendarStore.onReceipt?.(showReceipt);
+  pendingCheck.addEventListener('click',restore);
+  pendingClose.addEventListener('click',() => {
+    pendingBox.hidden = true;
+    CalendarStore.dismissReceipt();
+  });
+  window.addEventListener('focus',restore);
 
   function reset() {
     staged = null;
     confirm.disabled = true;
     list.replaceChildren();
-    message.textContent = '';
-    $('batch-id').value = '';
+    message.textContent = pendingId ? pendingText.textContent : '';
+    idField.value = pendingId;
   }
 
   function showResult(result, lookup = false) {
     reset();
     $('batch-id').value = result.requestId;
     if (!result.saved) {
-      message.textContent = 'この依頼IDの保存記録はまだありません。元の内容でプレビューしてください。';
+      message.textContent = '保存記録はまだありません。処理中の可能性があります。';
       return;
     }
     message.textContent = `${result.replayed ? '登録済み' : '登録完了'}：予定${result.events}件・Todo${result.todos}件。重複候補${result.skipped}件は除外しました。`;
@@ -68,6 +134,7 @@ window.CompanionBatch = (() => {
     if (!companionRole) return;
     $('account-dialog').close();
     dialog.showModal();
+    restore();
     input.focus();
   });
   $('batch-close').addEventListener('click', () => { if (!busy) dialog.close(); });
@@ -94,8 +161,21 @@ window.CompanionBatch = (() => {
   $('batch-check').addEventListener('click', () => run(async () => {
     const id = $('batch-id').value.trim();
     if (!id) throw new Error('照合する依頼IDを入力してください。');
-    const receipt = await CalendarStore.request('companion-result&requestId=' + encodeURIComponent(id));
-    showResult({...receipt,replayed:true},true);
+    const receipt = await CalendarStore.checkReceipt(id);
+    if (id === pendingId) showReceipt(receipt);
+    else showResult(receipt,true);
   }));
-  return {clear() { reset(); input.value = ''; dialog.close(); }};
+  return {
+    restore,
+    clear() {
+      generation++;
+      pendingId = '';
+      pendingBox.hidden = true;
+      pendingText.textContent = '';
+      idField.readOnly = false;
+      reset();
+      input.value = '';
+      dialog.close();
+    }
+  };
 })();

@@ -132,7 +132,7 @@ try {
   assert.equal(additions.length,8);
   await page.locator('#event-form button[type=submit]').click();
   await page.locator('.event-open').filter({hasText:'unknown-response'}).waitFor();
-  assert.deepEqual(additions[7],additions[8]);
+  assert.equal(additions.length,8,'receipt lookup resolves the uncertain save without a second POST');
   assert.equal(await page.locator('.event-open').filter({hasText:'unknown-response'}).count(),1);
   await page.locator('#add').click();
   await page.locator('#event-title').fill('keep this draft');
@@ -140,7 +140,7 @@ try {
   await context.clearCookies({name:'calendar_remember'});
   await page.locator('#event-form button[type=submit]').click();
   await page.locator('#auth-dialog').waitFor();
-  assert.equal(additions.length,10);
+  assert.equal(additions.length,9);
   await page.locator('#auth-user').fill('browser_companion');
   await page.locator('#auth-password').fill(guestPassword);
   await page.locator('#auth-remember').check();
@@ -149,8 +149,175 @@ try {
   assert.equal(await page.locator('#event-title').inputValue(),'keep this draft');
   await page.locator('#event-form button[type=submit]').click();
   await page.locator('#editor').waitFor({state:'hidden'});
-  assert.deepEqual(additions[9],additions[10]);
+  assert.deepEqual(additions[8],additions[9]);
   console.log('PASS: expired active forms (event, Todo and batch), identical single retry, duplicate preview, lost responses, result lookup, manual retry and draft retention');
+  const openBatch = async target => {
+    await target.locator('#account').click();
+    await target.locator('#batch-open').click();
+  };
+  const newPage = async () => {
+    const tab = await context.newPage();
+    tab.on('pageerror',error=>errors.push(error.message));
+    await tab.goto('https://localhost:8443');
+    await tab.locator('.event-open').filter({hasText:'browser companion event'}).waitFor();
+    return tab;
+  };
+  const receiptRoute = /api\.php\?action=companion-result&/;
+  const addRoute = /api\.php\?action=(?:companion-add|save|todo-save)$/;
+  const observed = [];
+  context.on('request',request => {
+    if (addRoute.test(request.url())) observed.push(request.postDataJSON());
+  });
+  const notFound = route => route.fulfill({json:{
+    saved:false, requestId:new URL(route.request().url()).searchParams.get('requestId')
+  }});
+
+  await openBatch(page);
+  const original = JSON.stringify({todos:[{title:'pending original',date}]});
+  const revised = JSON.stringify({todos:[{title:'draft only',date:'2030-01-08'}]});
+  await page.fill('#batch-json',original);
+  await page.click('#batch-preview');
+  await page.locator('#batch-confirm:enabled').waitFor();
+  const pendingId = await page.inputValue('#batch-id');
+  await context.route(receiptRoute,notFound);
+  await page.route(addRoute,async route => {
+    assert.ok((await route.fetch()).ok());
+    await route.abort();
+  },{times:1});
+  await page.click('#batch-confirm');
+  await page.locator('#batch-message').filter({hasText:'保存結果が不明'}).waitFor();
+  await page.fill('#batch-json',revised);
+  assert.equal(await page.inputValue('#batch-id'),pendingId);
+  assert.equal(await page.locator('#batch-id').isEditable(),false);
+  await page.click('#batch-preview');
+  await page.locator('#batch-message').filter({hasText:'別の内容は送信していません'}).waitFor();
+  assert.equal(await page.inputValue('#batch-json'),revised);
+  assert.equal(await page.locator('#batch-confirm').isDisabled(),true);
+  assert.equal(observed.length,1);
+  const persisted = await page.evaluate(async () => {
+    const req = indexedDB.open('calendar-pending-v1');
+    const db = await new Promise(resolve => {req.onsuccess = () => resolve(req.result);});
+    const records = db.transaction('requests').objectStore('requests').getAll();
+    const result = await new Promise(resolve => { records.onsuccess = () => resolve(records.result); });
+    db.close();
+    return result;
+  });
+  assert.equal(persisted.length,1);
+  assert.equal(persisted[0].id,pendingId);
+  assert.deepEqual(Object.keys(persisted[0]).sort(),['id','key']);
+  assert.match(persisted[0].key,/^[a-f0-9]{64}$/);
+  const tab = await newPage();
+  await tab.locator('#pending-text').filter({hasText:pendingId}).waitFor();
+  await tab.fill('#todo-input','changed in another tab');
+  await tab.click('#todo-form button');
+  await tab.locator('#todo-error').filter({hasText:pendingId}).waitFor();
+  assert.equal(await tab.inputValue('#todo-input'),'changed in another tab');
+  await tab.reload();
+  await tab.locator('#pending-text').filter({hasText:pendingId}).waitFor();
+  await openBatch(tab);
+  assert.equal(await tab.inputValue('#batch-json'),'');
+  assert.equal(await tab.inputValue('#batch-id'),pendingId);
+  await tab.close();
+  assert.equal(observed.length,1);
+  await context.unroute(receiptRoute,notFound);
+  await page.route(receiptRoute,route=>route.fulfill({json:{
+    saved:true,requestId:'wrong-id',events:1,todos:0,skipped:0
+  }}),{times:1});
+  await page.click('#batch-check');
+  await page.locator('#batch-message').filter({hasText:'保存結果が不明'}).waitFor();
+  assert.equal(await page.inputValue('#batch-id'),pendingId);
+  assert.equal(await page.locator('#batch-id').isEditable(),false);
+  await page.click('#batch-check');
+  await page.locator('#batch-message').filter({hasText:'登録済み：予定0件・Todo1件'}).waitFor();
+  assert.equal(await page.inputValue('#batch-json'),revised);
+  assert.equal(await page.locator('#batch-confirm').isDisabled(),true);
+  assert.equal(observed.length,1);
+  await page.click('#batch-close');
+  await page.locator('#todo-list').filter({hasText:'pending original'}).waitFor();
+  await page.click('#pending-close');
+  console.log('PASS: pending batch, edited draft, mismatched receipt, reload, second tab, ID-only lookup, no stored text');
+
+  const other = await newPage();
+  let unblock;
+  const blocked = new Promise(resolve=>{unblock=resolve;});
+  await context.route(addRoute,async route => {
+    await blocked;
+    await route.continue();
+  });
+  await page.fill('#todo-input','tab one');
+  await other.fill('#todo-input','tab two');
+  await Promise.all([page.click('#todo-form button'),other.click('#todo-form button')]);
+  const loser = await Promise.race([page,other].map(async target => {
+    await target.locator('#todo-error').filter({hasText:'保存結果が不明'}).waitFor();
+    return target;
+  }));
+  assert.equal(observed.length,2,'only one of two competing tabs may send a new request');
+  const winner = loser === page ? other : page;
+  unblock();
+  await winner.locator('#todo-list').filter({hasText:observed[1].title}).waitFor();
+  await context.unroute(addRoute);
+  await loser.click('#pending-check');
+  await loser.locator('#pending-text').filter({hasText:'登録済み'}).waitFor();
+  await other.close();
+  assert.equal(observed.length,2);
+  console.log('PASS: two simultaneous tab submissions send one POST');
+
+  await page.route(addRoute,route=>route.abort(),{times:1});
+  await page.fill('#todo-input','same ID recovery');
+  await page.click('#todo-form button');
+  await page.locator('#todo-error').filter({hasText:'保存結果が不明'}).waitFor();
+  const heldId = observed[2].id;
+  await page.reload();
+  await page.locator('#pending-text').filter({hasText:heldId}).waitFor();
+  await page.click('#account');
+  await page.click('#logout');
+  const signIn = async (name, password, remember=false) => {
+    await page.fill('#auth-user',name);
+    await page.fill('#auth-password',password);
+    if (remember) await page.check('#auth-remember');
+    await page.click('#auth-submit');
+    await page.locator('#auth-dialog').waitFor({state:'hidden'});
+  };
+  await signIn('browser_owner',ownerPassword);
+  await page.locator('.event-open').filter({hasText:'browser private event'}).waitFor();
+  assert.equal(await page.locator('#pending-save').isVisible(),false);
+  assert.equal(await page.inputValue('#batch-id'),'');
+  assert.equal(await page.inputValue('#todo-input'),'');
+  await page.click('#account');
+  await page.click('#logout');
+  await signIn('browser_companion',guestPassword,true);
+  await page.locator('#pending-text').filter({hasText:heldId}).waitFor();
+  await page.fill('#todo-input','same ID recovery');
+  page.once('dialog',dialog=>dialog.dismiss());
+  await page.click('#todo-form button');
+  await page.locator('#todo-error').filter({hasText:heldId}).waitFor();
+  assert.equal(observed.length,3,'dismissing a manual retry sends no POST');
+  await page.route(addRoute,route=>route.fulfill({status:422,json:{error:'retry rejected'}}),{times:1});
+  page.once('dialog',dialog=>dialog.accept());
+  await page.click('#todo-form button');
+  await page.locator('#todo-error').filter({hasText:'retry rejected'}).waitFor();
+  assert.deepEqual(observed[2],observed[3]);
+  await page.reload();
+  await page.locator('#pending-text').filter({hasText:heldId}).waitFor();
+  await page.fill('#todo-input','same ID recovery');
+  page.once('dialog',dialog=>dialog.accept());
+  await page.click('#todo-form button');
+  await page.locator('#todo-list').filter({hasText:'same ID recovery'}).waitFor();
+  assert.deepEqual(observed[2],observed[4]);
+  console.log('PASS: pending Todo across logout and owner sign-in; explicit identical retry, even after a rejected retry');
+
+  const noStorage = await context.newPage();
+  await noStorage.addInitScript(()=>Object.defineProperty(window,'indexedDB',{value:undefined}));
+  await noStorage.goto('https://localhost:8443');
+  await noStorage.locator('#todo-list').filter({hasText:'same ID recovery'}).waitFor();
+  await noStorage.fill('#todo-input','storage unavailable');
+  await noStorage.click('#todo-form button');
+  await noStorage.locator('#todo-error').filter({hasText:'安全に保持できません'}).waitFor();
+  assert.equal(await noStorage.inputValue('#todo-input'),'storage unavailable');
+  assert.equal(observed.length,5);
+  await noStorage.close();
+  console.log('PASS: browser storage unavailable prevents POST without blocking reads or drafts');
+
   const cookie=(await context.cookies()).find(x=>x.name==='calendar_remember');
   assert.ok(cookie.secure && cookie.httpOnly && cookie.sameSite==='Strict');
   await context.clearCookies({name:'calendar_session'});

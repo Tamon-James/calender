@@ -19,6 +19,11 @@
         <div class="month-navigation"><button id="prev" aria-label="前の月">‹</button><h1 id="month-title" aria-live="polite"></h1><button id="next" aria-label="次の月">›</button></div>
         <div class="toolbar-actions"><button id="account" aria-label="アカウントとデータ" title="アカウントとデータ">設定</button><button id="refresh" aria-label="予定を再読込" title="予定を再読込">↻</button><button id="show-keyboard-help" aria-label="キーボード操作" title="キーボード操作 (?)">?</button><button id="today">今日</button><button class="primary" id="add">＋<span> 予定</span></button></div>
       </div>
+      <section id="pending-save" hidden>
+        <span id="pending-text" role="status"></span>
+        <button id="pending-check" type="button">登録結果を確認</button>
+        <button id="pending-close" type="button" hidden>閉じる</button>
+      </section>
       <div class="weekdays" aria-hidden="true"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
       <div id="weeks" class="weeks"></div>
     </section>
