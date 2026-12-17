@@ -93,3 +93,15 @@ test('month swipe rejects taps, short drags and vertical or diagonal movements',
   assert.equal(C.monthSwipeOffset(90,-8),-1);
   for (const point of [[0,0],[49,0],[3,90],[65,55],[-65,55]]) assert.equal(C.monthSwipeOffset(...point),0);
 });
+
+test('日別予定は終日と継続を先に、その日の開始時刻を昇順に並べる', () => {
+  const day = '2026-12-17';
+  const items = [
+    event({id:'late',date:day,endDate:day,time:'16:00',endTime:''}),
+    event({id:'same-b',date:day,endDate:day,time:'08:30',endTime:'09:00'}),
+    event({id:'continuing',date:'2026-12-16',endDate:day,time:'22:00',endTime:'07:00'}),
+    event({id:'same-a',date:day,endDate:day,time:'08:30',endTime:'10:00'}),
+    event({id:'untimed',date:day,endDate:day,time:'',endTime:''})
+  ];
+  assert.deepEqual(items.sort((a,b) => C.compareAgenda(a,b,day)).map(item => item.id),['untimed','continuing','same-a','same-b','late']);
+});
