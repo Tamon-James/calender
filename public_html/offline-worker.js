@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const prefix = 'calendar-offline:' + scope + ':';
-const shell = prefix + 'month-v1';
+const shell = prefix + 'month-v2';
 const urls = ['offline.html','offline.js','style.css','calendar-core.js','offline-month.css','offline-month.js'].map(path => new URL(path,scope).href);
 const entries = [scope,new URL('index.html',scope).href];
 
@@ -27,7 +27,7 @@ self.addEventListener('activate',event => {
 });
 
 self.addEventListener('message',event => {
-  if (event.data === 'calendar-month-ready') event.ports[0]?.postMessage('month-v1');
+  if (event.data === 'calendar-month-ready') event.ports[0]?.postMessage('month-v2');
 });
 
 self.addEventListener('fetch',event => {

@@ -55,7 +55,8 @@ const CalendarStore = (() => {
   let resolved = null;
   let notify = () => {};
 
-  async function send(action, data) {
+  async function receive(action, data) {
+    const marker = window.CalendarOffline?.requestMarker?.();
     let response;
     try {
       response = await fetch(`api.php?action=${action}`, {
@@ -70,10 +71,18 @@ const CalendarStore = (() => {
     } catch {
       throw Object.assign(new Error('サーバーに接続できません。入力内容はこの画面に残っています。通信を確認して再試行してください。'),{network:true});
     }
-    if (response.status === 401 || (action === 'session' && response.status === 403)) await window.CalendarOffline?.clear();
+    if (action !== 'session' && response.status === 401) await window.CalendarOffline?.clear(marker);
     let result;
-    try { result = await response.json(); }
-    catch {
+    try { result = await response.json(); } catch {}
+    return {response,result};
+  }
+
+  async function send(action, data) {
+    const {response,result} = action === 'session' && data === undefined && window.CalendarOffline?.readSession
+      ? await window.CalendarOffline.readSession(() => receive('session'))
+      : await receive(action,data);
+    if (action === 'session' && [401,403].includes(response.status)) await window.CalendarOffline?.clear();
+    if (result === undefined) {
       throw Object.assign(new Error('PHPのAPIに接続できません。PHP対応サーバーで起動し、database/README.mdの設置手順をご確認ください。'),{status:response.status,network:response.ok});
     }
     if (response.ok && action === 'session' && typeof result?.authenticated !== 'boolean') {
