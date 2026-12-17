@@ -11,6 +11,7 @@ if ($mode === 'prepare') {
     $pdo->exec(file_get_contents($root . '/database/schema.sql'));
     $pdo->exec(file_get_contents($root . '/database/add-companion.sql'));
     $pdo->exec(file_get_contents($root . '/database/add-companion-requests.sql'));
+    $pdo->exec(file_get_contents($root . '/database/add-companion-shifts.sql'));
     $settings = ['db' => ['host' => '127.0.0.1', 'port' => 3317, 'name' => $name, 'user' => 'root', 'password' => ''], 'app_origin' => 'https://localhost:8443', 'secure_cookies' => true, 'companion_prototype' => true];
     file_put_contents($root . '/.test-runtime/companion-config.php', '<?php return ' . var_export($settings, true) . ';');
     echo json_encode(['ok' => true]);

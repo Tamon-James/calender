@@ -21,6 +21,15 @@ const batchOpen = element('button','','予定・Todoをまとめて追加');
 batchOpen.id = 'batch-open';
 batchOpen.hidden = true;
 $('account-user').after(batchOpen);
+const shiftPanel = makeShiftPanel();
+const shiftGrant = element('form');
+shiftGrant.hidden = true;
+shiftGrant.id = 'companion-shift-grant';
+const shiftGrantStatus = element('p');
+const shiftGrantButton = element('button', '', '');
+shiftGrant.append(element('h4', '', 'バイト予定だけの照合・登録'), element('p', '', '対象の紫色のバイト予定について、日付・早遅・時刻だけの閲覧と登録・修正を許可します。メモ・他の予定の閲覧や削除は許可しません。'), shiftGrantStatus, shiftGrantButton);
+$('sharing-load').before(shiftGrant);
+let shiftGrantEnabled = false;
 const enableCompanion = element('button','','専用アクセスを再開');
 enableCompanion.id = 'companion-enable';
 enableCompanion.hidden = true;
@@ -73,6 +82,160 @@ function element(tag, className, text) {
   if (text !== undefined) node.textContent = text;
   return node;
 }
+function makeShiftPanel() {
+  const button = element('button', '', 'バイト予定を照合・登録');
+  button.type = 'button';
+  button.hidden = true;
+  batchOpen.after(button);
+  const dialog = element('dialog');
+  dialog.id = 'companion-shifts-dialog';
+  dialog.setAttribute('aria-labelledby', 'companion-shifts-heading');
+  const heading = element('h2', '', 'バイト予定の照合・登録');
+  heading.id = 'companion-shifts-heading';
+  const close = element('button', '', '閉じる');
+  close.type = 'button';
+  const month = element('input');
+  Object.assign(month, {type:'month', required:true, placeholder:'YYYY-MM'});
+  const monthLabel = element('label', '', '年月');
+  monthLabel.append(month);
+  const read = element('button', '', '月のバイト予定を読み込む');
+  read.type = 'button';
+  const status = element('p');
+  status.setAttribute('role', 'status');
+  const list = element('ul');
+  const edit = element('section');
+  edit.hidden = true;
+  const roster = element('textarea');
+  Object.assign(roster, {placeholder:'YYYY-MM-DD 早 HH:MM HH:MM\nYYYY-MM-DD 遅 HH:MM HH:MM', rows:6, maxLength:600});
+  const rosterLabel = element('label', '', 'シフト表（1行につき 日付・早または遅・開始時刻・終了時刻）');
+  rosterLabel.append(roster);
+  const preview = element('button', '', '登録前に差分を確認');
+  preview.type = 'button';
+  const previewList = element('ul');
+  const save = element('button', '', '表示した変更を確定');
+  save.type = 'button';
+  save.hidden = true;
+  edit.append(rosterLabel, preview, previewList, save);
+  dialog.append(heading, monthLabel, read, status, list, edit, close);
+  document.body.append(dialog);
+  let run = 0;
+  let snapshot = null;
+  let plan = null;
+  const names = {early:'早番', late:'遅番', unknown:'早遅未指定'};
+  const outcomes = {added:'追加', updated:'既存予定を修正', unchanged:'変更なし', ambiguous:'複数または日またぎの予定のため未変更'};
+  const describe = entry => names[entry.shift] + (entry.multiDay ? '（複数日）' : entry.time ? ' ' + entry.time + '〜' + entry.endTime : '（終日）');
+
+  function clearPlan() {
+    plan = null;
+    previewList.replaceChildren();
+    save.hidden = true;
+  }
+  function clearMonth() {
+    run++;
+    snapshot = null;
+    edit.hidden = true;
+    list.replaceChildren();
+    status.textContent = '';
+    clearPlan();
+  }
+  function reset() {
+    clearMonth();
+    roster.value = '';
+    if (dialog.open) dialog.close();
+  }
+  async function readMonth() {
+    clearMonth();
+    if (!month.checkValidity() || !/^\d{4}-\d{2}$/.test(month.value)) {
+      status.textContent = '年月を YYYY-MM で入力してください。';
+      return;
+    }
+    const request = run;
+    status.textContent = '読み込み中…';
+    try {
+      const data = await CalendarStore.request('companion-shifts&month=' + encodeURIComponent(month.value));
+      if (run !== request || !dialog.open) return;
+      snapshot = data;
+      for (const day of data.days) {
+        list.append(element('li', '', day.date + '：' + day.entries.map(describe).join('、')));
+      }
+      edit.hidden = false;
+      status.textContent = data.days.length ? '読み込みました。' : '権限の対象となるバイト予定はありません。';
+    } catch (error) {
+      if (run !== request || !dialog.open) return;
+      status.textContent = error.message;
+      if (error.status === 401 || error.code === 'companion_session_restored') await handleAuthError(error);
+    }
+  }
+  button.addEventListener('click', () => {
+    clearMonth();
+    month.value = selected.slice(0, 7);
+    dialog.showModal();
+    void readMonth();
+  });
+  close.addEventListener('click', reset);
+  dialog.addEventListener('cancel', event => { event.preventDefault(); reset(); });
+  month.addEventListener('input', clearMonth);
+  read.addEventListener('click', () => { void readMonth(); });
+  roster.addEventListener('input', clearPlan);
+  preview.addEventListener('click', () => {
+    if (!snapshot || snapshot.month !== month.value || save.disabled) return;
+    clearPlan();
+    const seen = new Set();
+    const candidate = [];
+    for (const line of roster.value.trim().split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      const match = /^(\d{4}-\d{2}-\d{2})[\s　]+([早遅])(?:番)?[\s　]+((?:[01]\d|2[0-3]):[0-5]\d)[\s　]+((?:[01]\d|2[0-3]):[0-5]\d)$/.exec(line.trim());
+      if (!match || !C.validDate(match[1]) || !match[1].startsWith(snapshot.month + '-') || seen.has(match[1]) || match[4] <= match[3]) {
+        status.textContent = '読み込んだ月の日付・早遅・開始終了時刻を、重複なしで入力してください。';
+        clearPlan();
+        return;
+      }
+      seen.add(match[1]);
+      candidate.push({date:match[1], shift:match[2] === '早' ? 'early' : 'late', time:match[3], endTime:match[4]});
+    }
+    if (!candidate.length) { status.textContent = '登録するシフトを入力してください。'; return; }
+    for (const item of candidate) {
+      const entries = snapshot.days.find(day => day.date === item.date)?.entries || [];
+      const {time:start, endTime:end} = item;
+      let result = '追加';
+      if (entries.length > 1 || entries[0]?.multiDay) result = outcomes.ambiguous;
+      else if (entries[0]) result = entries[0].shift === item.shift && entries[0].time === start && entries[0].endTime === end ? '変更なし' : '既存予定を修正';
+      const previous = entries.length ? entries.map(describe).join('、') : '登録なし';
+      previewList.append(element('li', '', item.date + '：' + previous + ' → ' + names[item.shift] + ' ' + start + '〜' + end + '（' + result + '）'));
+    }
+    for (const day of snapshot.days.filter(day => !seen.has(day.date))) {
+      previewList.append(element('li', '', day.date + '：カレンダーのみ（変更なし）'));
+    }
+    plan = {month:snapshot.month, version:snapshot.version, shifts:candidate};
+    save.hidden = false;
+    status.textContent = '差分を確認してください。確定するまで変更しません。';
+  });
+  save.addEventListener('click', async () => {
+    if (!plan || save.disabled) return;
+    const submitted = plan;
+    const request = run;
+    clearPlan();
+    save.disabled = true;
+    roster.disabled = true;
+    status.textContent = '登録中…';
+    try {
+      const result = await CalendarStore.request('companion-shifts-save', submitted);
+      if (run !== request || !dialog.open) return;
+      roster.value = '';
+      await readMonth();
+      if (dialog.open && snapshot && run === request + 1) {
+        status.textContent = result.changes.map(change => change.date + '：' + outcomes[change.status]).join('、');
+      }
+    } catch (error) {
+      if (run !== request || !dialog.open) return;
+      clearMonth();
+      status.textContent = error.message + ' 再度読み込んで、結果を確認してください。';
+      if (error.status === 401 || error.code === 'companion_session_restored') await handleAuthError(error);
+    } finally { save.disabled = false; roster.disabled = false; }
+  });
+  return {setCompanion(active) { button.hidden = !active; if (!active) reset(); }, reset};
+}
+
 function eventTime(item) { return item.time ? `${item.time}${item.endTime ? `–${item.endTime}` : ''}` : '終日'; }
 function eventRange(item) { return item.date === item.endDate ? item.date : `${item.date} ～ ${item.endDate}`; }
 function timeDescription(item) {
@@ -558,6 +721,7 @@ async function checkSession() {
       suspendedDialog ||= ['editor','batch-dialog'].find(id => $(id).open);
       for (const id of ['editor','details','account-dialog','batch-dialog']) $(id).close();
       render();
+      shiftPanel.setCompanion(false);
       document.querySelector('.workspace').hidden = true;
       if (!$('auth-dialog').open) $('auth-dialog').showModal();
     }
@@ -584,6 +748,8 @@ function clearAccountState() {
   $('companion-form').reset();
   resetCompanion.reset();
   window.CompanionBatch?.clear();
+  shiftPanel.reset();
+  shiftGrant.hidden = true;
   window.CalendarTodos?.clearDrafts?.();
 }
 async function signedIn(session) {
@@ -595,6 +761,7 @@ async function signedIn(session) {
   $('password-form').hidden = companionRole || $('account').dataset.demo === 'true';
   $('legacy-export').hidden = companionRole;
   batchOpen.hidden = !companionRole;
+  shiftPanel.setCompanion(companionRole);
   $('companion-admin').hidden = !companionPrototype || companionRole;
   $('auth-remember').checked = false;
   $('account-user').textContent = session.username;
@@ -739,9 +906,28 @@ async function companionStatus() {
   $('companion-revoke').hidden = !result.account || !Number(result.account.companion_enabled);
   enableCompanion.hidden = !result.account || !!Number(result.account.companion_enabled);
   resetCompanion.hidden = !result.account;
+  shiftGrantEnabled = result.shiftsEnabled === true;
+  shiftGrant.hidden = !result.account || result.shiftsEnabled === null;
+  shiftGrantStatus.textContent = shiftGrantEnabled ? '現在：許可' : '現在：許可していません';
+  shiftGrantButton.textContent = shiftGrantEnabled ? 'バイト予定の許可を取り消す' : 'バイト予定の照合・登録を許可する';
 }
 $('account').addEventListener('click', async () => {
   if (companionPrototype && !companionRole) try { await companionStatus(); } catch (error) { $('account-message').textContent = error.message; }
+});
+shiftGrant.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (shiftGrantButton.disabled || companionRole) return;
+  const enabled = !shiftGrantEnabled;
+  if (enabled && !confirm('専用アカウントに、対象のバイト予定の日付・早遅・時刻を確認して登録・修正する権限を許可しますか？')) return;
+  shiftGrantButton.disabled = true;
+  try {
+    await CalendarStore.request('companion-shifts-permission', {enabled});
+    await companionStatus();
+    $('account-message').textContent = enabled ? 'バイト予定の照合・登録を許可しました。' : 'バイト予定の許可を取り消しました。';
+  } catch (error) {
+    $('account-message').textContent = error.message;
+    await handleAuthError(error);
+  } finally { shiftGrantButton.disabled = false; }
 });
 $('companion-form').addEventListener('submit', async event => {
   event.preventDefault();
