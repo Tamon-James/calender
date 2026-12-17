@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#ffffff">
   <title>カレンダー｜操作デモ</title>
-  <link rel="stylesheet" href="style.css?v=mobile-layout-1">
-  <script src="calendar-core.js?v=month-1" defer></script>
+  <link rel="stylesheet" href="style.css?v=timed-editor-1">
+  <script src="calendar-core.js?v=timed-editor-1" defer></script>
   <script src="store.js?v=auth-guard-1" defer></script>
-  <script src="app.js?v=mobile-layout-1" defer></script>
+  <script src="app.js?v=timed-editor-1" defer></script>
   <script src="todos.js" defer></script>
   <script src="companion-batch.js" defer></script>
 </head>
@@ -85,11 +85,31 @@
       <div class="editor-toolbar"><button type="button" id="cancel">キャンセル</button><h2 id="editor-title">新規予定</h2><button class="primary" type="submit">保存</button></div>
       <div class="editor-body">
         <label class="title-field"><span class="sr-only">予定名</span><input id="event-title" maxlength="160" placeholder="タイトル（任意）" autocomplete="off"></label>
-        <div class="color-field"><span id="color-label">予定の色</span><div id="colors" role="group" aria-labelledby="color-label"></div><label class="custom-color" title="自由に色を選択"><span class="sr-only">カスタムカラー</span><input id="event-color" type="color" value="#00bdd2"></label></div>
+        <div class="color-field">
+          <span id="color-label">予定の色</span>
+          <div id="colors" role="group" aria-labelledby="color-label"></div>
+          <div class="color-tools">
+            <label class="custom-color"><input id="event-color" type="color" value="#00bdd2">自由に選ぶ</label>
+            <button id="palette-add" type="button" aria-describedby="palette-help">パレットに追加</button>
+            <button id="palette-remove" type="button" hidden>パレットから外す</button>
+            <small id="palette-help">このブラウザに保存</small>
+          </div>
+          <p id="palette-status" role="status"></p>
+        </div>
         <div class="date-fields">
-          <label class="all-day-row" for="all-day">終日<input type="checkbox" id="all-day" role="switch" checked></label>
-          <div class="date-row"><label for="event-date">開始</label><input id="event-date" aria-label="開始日" type="date" required min="1900-01-01" max="2100-12-31"><input id="event-time" aria-label="開始時刻" type="time" value="09:00" hidden></div>
-          <div class="date-row"><label for="event-end-date">終了</label><input id="event-end-date" aria-label="終了日" type="date" required min="1900-01-01" max="2100-12-31"><input id="event-end-time" aria-label="終了時刻（任意）" type="time" hidden></div>
+          <fieldset class="event-time-mode">
+            <legend class="sr-only">予定の時刻</legend>
+            <label><input type="radio" id="all-day" name="event-time-mode" checked>終日</label>
+            <label><input type="radio" id="timed-event" name="event-time-mode">時刻を指定</label>
+          </fieldset>
+          <div class="date-row event-datetime-row">
+            <label>開始日<input id="event-date" type="date" required min="1900-01-01" max="2100-12-31"></label>
+            <label id="start-time-field" hidden>開始時刻<input id="event-time" type="time" value="09:00" disabled></label>
+          </div>
+          <div class="date-row event-datetime-row">
+            <label>終了日<input id="event-end-date" type="date" required min="1900-01-01" max="2100-12-31"></label>
+            <label id="end-time-field" hidden>終了時刻（任意）<input id="event-end-time" type="time" disabled></label>
+          </div>
         </div>
         <section class="links-section" aria-label="添付URL"><div class="section-heading"><h3>URL</h3><button id="add-link" type="button">＋ 追加</button></div><div id="link-fields"></div></section>
         <section class="notes-section" aria-label="メモ編集"><div class="code-toolbar"><label for="event-note">メモ</label><span>plain text</span><button id="expand-note" type="button" aria-pressed="false">拡大</button></div><div class="code-editor"><div class="gutter" aria-hidden="true"><div id="line-numbers">1</div></div><textarea id="event-note" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-describedby="editor-help" placeholder="メモを入力"></textarea></div><div class="code-status"><span id="cursor-position">行 1, 列 1</span><span id="editor-help">Alt M: メモ · Tab: 字下げ · Ctrl/⌘ S: 保存</span><button type="button" id="indent-toggle" aria-pressed="true" title="Tabキーをフォーカス移動に切り替え">Tab字下げ ON</button></div></section>
