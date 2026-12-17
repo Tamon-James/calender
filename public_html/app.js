@@ -149,6 +149,7 @@ function render() {
           const bounds = week.getBoundingClientRect();
           const index = event.detail ? Math.max(start,Math.min(end,Math.floor((event.clientX - bounds.left) / (bounds.width / 7)))) : start;
           selectDate(dates[index]);
+          openEditor(item);
         } else { selectDate(C.covers(item,selected) ? selected : dates[start]); openEditor(item); }
       });
       week.append(button);
@@ -184,7 +185,7 @@ function fitMobileWeeks() {
 function renderAgenda() {
   window.CalendarTodos?.load(selected);
   $('selected-title').textContent = C.parseDate(selected).toLocaleDateString('ja-JP',{month:'long',day:'numeric',weekday:'short'});
-  const items = events.filter(item => C.covers(item,selected)).sort(C.compare);
+  const items = events.filter(item => C.covers(item,selected)).sort((a,b) => C.compareAgenda(a,b,selected));
   $('agenda-list').replaceChildren();
   if (!items.length) $('agenda-list').append(element('p','empty','予定なし'));
   for (const item of items) {
@@ -193,8 +194,8 @@ function renderAgenda() {
     const button = element('button','event-open');
     button.dataset.eventId = item.id;
     button.append(element('time','',timeDescription(item)),element('strong','',(item.title || 'タイトルなし') + (Number(item.creatorId) === 2 ? '（ちょうちん）' : '')));
-    button.setAttribute('aria-label',`${item.title || 'タイトルなし'}の詳細`);
-    button.addEventListener('click', () => mobileLayout.matches ? openDetails(item) : openEditor(item));
+    button.setAttribute('aria-label',`${item.title || 'タイトルなし'}${companionRole ? 'の詳細' : 'を編集'}`);
+    button.addEventListener('click', () => openEditor(item));
     article.append(button);
     if (item.date !== item.endDate) article.append(element('p','event-dates',eventRange(item)));
     if (item.note) article.append(element('pre','event-note',item.note));
@@ -331,8 +332,10 @@ function addLink(link = {label:'',url:''}) {
 }
 function syncTime() {
   const allDay = $('all-day').checked;
-  $('event-time').hidden = allDay;
-  $('event-end-time').hidden = allDay;
+  $('start-time-field').hidden = allDay;
+  $('end-time-field').hidden = allDay;
+  $('event-time').disabled = allDay;
+  $('event-end-time').disabled = allDay;
   $('event-time').required = !allDay;
 }
 function updateCursor() {
@@ -346,7 +349,7 @@ function updateNote() {
   updateCursor();
 }
 function formState() {
-  return JSON.stringify({values:[...$('event-form').querySelectorAll('input,textarea')].map(input => input.type === 'checkbox' ? input.checked : input.value)});
+  return JSON.stringify({values:[...$('event-form').querySelectorAll('input,textarea')].map(input => ['checkbox','radio'].includes(input.type) ? input.checked : input.value)});
 }
 function openEditor(item, focusNote = false) {
   if (companionRole && item) { openDetails(item); return; }
@@ -362,6 +365,7 @@ function openEditor(item, focusNote = false) {
   $('event-color').value = item?.color || palette[0][0];
   $('palette-status').textContent = '';
   $('all-day').checked = !item?.time;
+  $('timed-event').checked = Boolean(item?.time);
   $('event-time').value = item?.time || '09:00';
   $('event-end-time').value = item?.endTime || '';
   $('event-note').value = item?.note || '';
@@ -429,7 +433,7 @@ $('event-form').addEventListener('submit', async event => {
 });
 $('event-title').addEventListener('input', () => $('event-title').setCustomValidity(''));
 $('event-date').addEventListener('change', () => { if ($('event-end-date').value < $('event-date').value) $('event-end-date').value = $('event-date').value; });
-$('all-day').addEventListener('change',syncTime);
+for (const id of ['all-day','timed-event']) $(id).addEventListener('change',syncTime);
 $('event-color').addEventListener('input',() => {
   $('palette-status').textContent = '';
   renderColors();

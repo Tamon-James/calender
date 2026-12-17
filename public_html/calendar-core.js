@@ -30,6 +30,13 @@ const CalendarCore = (() => {
   }
   const covers = (event, date) => event.date <= date && event.endDate >= date;
   const compare = (a, b) => a.time.localeCompare(b.time) || a.date.localeCompare(b.date) || a.title.localeCompare(b.title, 'ja') || a.id.localeCompare(b.id);
+  function compareAgenda(a, b, day) {
+    const group = event => !event.time ? 0 : event.date < day ? 1 : 2;
+    const rank = group(a) - group(b);
+    if (rank) return rank;
+    if (a.time && a.date < day && b.date < day) return a.date.localeCompare(b.date) || compare(a,b);
+    return compare(a,b);
+  }
   function monthWeeks(year, month) {
     const first = new Date(year, month, 1);
     let cursor = shiftDate(dateKey(first), -first.getDay());
@@ -71,6 +78,6 @@ const CalendarCore = (() => {
     }).join('\n');
     return {value:value.slice(0,from) + changed + value.slice(end), start:Math.max(from,start + firstDelta), end:Math.max(from,end + delta)};
   }
-  return {dateKey, parseDate, shiftDate, shiftMonth, monthStartKey, monthSwipeOffset, validDate, validUrl, normalize, covers, compare, monthWeeks, weekLayout, foreground, indentText};
+  return {dateKey, parseDate, shiftDate, shiftMonth, monthStartKey, monthSwipeOffset, validDate, validUrl, normalize, covers, compare, compareAgenda, monthWeeks, weekLayout, foreground, indentText};
 })();
 if (typeof module !== 'undefined') module.exports = CalendarCore;
