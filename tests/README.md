@@ -65,4 +65,6 @@ node tests/api.integration.mjs
 - スマホ幅の設定とログアウト
 - 既存の矢印キー操作、日付選択枠、スマホの固定カレンダー
 
+カスタム色のブラウザテストは [専用アクセスのローカル試作](COMPANION.md) と同じPHP・テストDB・HTTPSの準備をしてから、`node tests/custom-palette.browser.mjs` を実行します。ChromiumのPC幅と320pxのタッチ操作で、追加・再利用・アカウント分離・保存済みの予定に影響しない除外を確認します。
+
 本番PHP 8.5・コアサーバーの実DBでの接続確認は設置時に行ってください。
