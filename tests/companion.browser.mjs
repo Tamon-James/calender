@@ -37,6 +37,11 @@ try {
   page.once('dialog',dialog=>dialog.accept());
   await page.locator('#companion-reset button').click();
   await page.locator('#account-message').filter({hasText:'再設定しました'}).waitFor();
+  const shiftGrantForm = page.locator('#companion-shift-grant');
+  await shiftGrantForm.getByRole('button', {name:'バイト予定の照合・登録を許可する'}).waitFor();
+  page.once('dialog', dialog => dialog.accept());
+  await shiftGrantForm.getByRole('button', {name:'バイト予定の照合・登録を許可する'}).click();
+  await shiftGrantForm.getByText('現在：許可', {exact:true}).waitFor();
   await page.locator('#close-account').click();
   const addEvent=async (title,beforeSave)=>{
     await page.locator('#add').click();
@@ -64,6 +69,33 @@ try {
   await page.locator('#auth-submit').click();
   await page.locator('#auth-dialog').waitFor({state:'hidden'});
   assert.equal(await page.getByText('browser private event',{exact:true}).count(),0);
+  await page.locator('#account').click();
+  await page.getByRole('button', {name:'バイト予定を照合・登録'}).click();
+  const shiftDialog = page.getByRole('dialog', {name:'バイト予定の照合・登録'});
+  await shiftDialog.getByLabel('年月').fill('2030-01');
+  await shiftDialog.getByRole('button', {name:'月のバイト予定を読み込む'}).click();
+  await shiftDialog.getByRole('status').filter({hasText:'対象となるバイト予定はありません'}).waitFor();
+  const fullMonth = Array.from({length:31}, (_,i) => '2030-01-' + String(i+1).padStart(2,'0') + ' 早番 07:30 16:30').join('\n');
+  const roster = shiftDialog.getByLabel('シフト表', {exact:false});
+  await roster.fill(fullMonth);
+  assert.equal(await roster.inputValue(), fullMonth);
+  await shiftDialog.getByRole('button', {name:'登録前に差分を確認'}).click();
+  await shiftDialog.getByText(/2030-01-31：登録なし → 早番/).waitFor();
+  await shiftDialog.getByLabel('シフト表', {exact:false}).fill('2030-01-09 早 07:30 16:30');
+  await shiftDialog.getByRole('button', {name:'登録前に差分を確認'}).click();
+  await shiftDialog.getByText(/2030-01-09：登録なし → 早番 07:30〜16:30/).waitFor();
+  await shiftDialog.getByRole('button', {name:'表示した変更を確定'}).click();
+  await shiftDialog.getByRole('status').filter({hasText:'2030-01-09：追加'}).waitFor();
+  await shiftDialog.getByText('2030-01-09：早番 07:30〜16:30', {exact:true}).waitFor();
+  await shiftDialog.getByLabel('シフト表', {exact:false}).fill('2030-01-09 遅 12:10 19:10');
+  await shiftDialog.getByRole('button', {name:'登録前に差分を確認'}).click();
+  await shiftDialog.getByText(/2030-01-09：早番 07:30〜16:30 → 遅番 12:10〜19:10/).waitFor();
+  await shiftDialog.getByRole('button', {name:'表示した変更を確定'}).click();
+  await shiftDialog.getByRole('status').filter({hasText:'2030-01-09：既存予定を修正'}).waitFor();
+  await shiftDialog.getByText('2030-01-09：遅番 12:10〜19:10', {exact:true}).waitFor();
+  await shiftDialog.getByRole('button', {name:'閉じる',exact:true}).click();
+  await page.locator('#close-account').click();
+
   await page.locator('.event-open').filter({hasText:'browser shared event'}).click();
   assert.equal(await page.locator('#edit-details').isVisible(),false);
   assert.equal(await page.locator('#details').isVisible(),true);

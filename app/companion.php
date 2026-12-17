@@ -2,11 +2,13 @@
 declare(strict_types=1);
 
 $isCompanion = $userId === 2;
-if ($isCompanion && !in_array($action, ['session', 'events', 'todos', 'save', 'todo-save', 'companion-preview', 'companion-add', 'companion-result', 'companion-cancel', 'logout'], true)) respond(['error' => '専用アカウントでは許可されていない操作です。'], 403);
+if ($isCompanion && !in_array($action, ['session', 'events', 'todos', 'save', 'todo-save', 'companion-preview', 'companion-add', 'companion-result', 'companion-cancel', 'companion-shifts', 'companion-shifts-save', 'logout'], true)) respond(['error' => '専用アカウントでは許可されていない操作です。'], 403);
+
+require __DIR__ . '/companion-shifts.php';
 
 if (!$isCompanion && $action === 'companion-status' && $method === 'GET') {
     $record = db()->query('SELECT username, companion_enabled FROM calendar_users WHERE id = 2')->fetch();
-    respond(['account' => $record ?: null]);
+    respond(['account' => $record ?: null, 'shiftsEnabled' => isset($user['companion_shifts_enabled']) ? (bool) $user['companion_shifts_enabled'] : null]);
 }
 if (!$isCompanion && $action === 'companion-create' && $method === 'POST') {
     $username = $input['username'] ?? null;
