@@ -256,17 +256,55 @@ $('toggle-day-todo').addEventListener('click', () => {
 });
 mobileLayout.addEventListener('change', syncMobileTodo);
 syncMobileTodo();
+const customPaletteLimit = 12;
+
+function customPaletteKey() {
+  return 'calendar-colors-v1:' + JSON.stringify([
+    new URL('.',location.href).pathname, companionRole ? 'companion' : 'owner', $('account-user').textContent
+  ]);
+}
+
+function paletteHex(color) {
+  return typeof color === 'string' && color.length === 7 && /^#[0-9a-f]{6}$/i.test(color);
+}
+
+function extraColors(key) {
+  let list;
+  const raw = localStorage.getItem(key);
+  if (raw === null) return [];
+  try { list = JSON.parse(raw); }
+  catch { return []; }
+  if (!Array.isArray(list)) return [];
+  return [...new Set(list.filter(paletteHex).map(color => color.toLowerCase()))]
+    .filter(color => !palette.some(([preset]) => color === preset))
+    .slice(0,customPaletteLimit);
+}
+
 function renderColors() {
   $('colors').replaceChildren();
-  for (const [color,label] of palette) {
-    const active = color.toLowerCase() === $('event-color').value.toLowerCase();
+  let custom = [];
+  try { custom = extraColors(customPaletteKey()); }
+  catch {}
+  const activeColor = $('event-color').value;
+  const isCustom = custom.includes(activeColor);
+  $('palette-add').disabled = isCustom || palette.some(([preset]) => preset === activeColor);
+  $('palette-remove').hidden = !isCustom;
+  const colors = [...palette,...custom.map(color => [color,`カスタム色 ${color}`])];
+  for (const [color,label] of colors) {
+    const active = color === activeColor;
     const button = element('button','swatch',active ? '✓' : '');
     button.type = 'button';
     button.style.backgroundColor = color;
     button.style.color = C.foreground(color);
     button.setAttribute('aria-label',label);
+    button.setAttribute('title',label);
     button.setAttribute('aria-pressed',String(active));
-    button.addEventListener('click', () => { $('event-color').value = color; renderColors(); $('colors').children[palette.findIndex(entry => entry[0] === color)].focus(); });
+    button.addEventListener('click', () => {
+      $('event-color').value = color;
+      $('palette-status').textContent = '';
+      renderColors();
+      $('colors').querySelector('[aria-pressed="true"]').focus();
+    });
     $('colors').append(button);
   }
 }
@@ -322,6 +360,7 @@ function openEditor(item, focusNote = false) {
   $('event-date').value = item?.date || selected;
   $('event-end-date').value = item?.endDate || selected;
   $('event-color').value = item?.color || palette[0][0];
+  $('palette-status').textContent = '';
   $('all-day').checked = !item?.time;
   $('event-time').value = item?.time || '09:00';
   $('event-end-time').value = item?.endTime || '';
@@ -391,7 +430,36 @@ $('event-form').addEventListener('submit', async event => {
 $('event-title').addEventListener('input', () => $('event-title').setCustomValidity(''));
 $('event-date').addEventListener('change', () => { if ($('event-end-date').value < $('event-date').value) $('event-end-date').value = $('event-date').value; });
 $('all-day').addEventListener('change',syncTime);
-$('event-color').addEventListener('input',renderColors);
+$('event-color').addEventListener('input',() => {
+  $('palette-status').textContent = '';
+  renderColors();
+});
+function changeCustomPalette(removing) {
+  if (!authenticated || saving) return;
+  const color = $('event-color').value;
+  if (!paletteHex(color) || palette.some(([preset]) => preset === color)) return;
+  const status = $('palette-status');
+  try {
+    const key = customPaletteKey();
+    const colors = extraColors(key);
+    if (colors.includes(color) !== removing) { renderColors(); return; }
+    if (!removing && colors.length >= customPaletteLimit) {
+      status.textContent = `追加は${customPaletteLimit}色までです。先に不要な色をパレットから外してください。`;
+      return;
+    }
+    localStorage.setItem(key,JSON.stringify(removing ? colors.filter(entry => entry !== color) : [...colors,color]));
+    renderColors();
+    status.textContent = removing ? 'パレットから外しました。予定の色は変わりません。' : 'パレットに追加しました。';
+    (removing ? $('palette-add') : $('colors').querySelector('[aria-pressed="true"]')).focus();
+  } catch {
+    status.textContent = 'このブラウザにパレットを保存できません。予定にはこの色を使えます。';
+  }
+}
+$('palette-add').addEventListener('click',() => changeCustomPalette(false));
+$('palette-remove').addEventListener('click',() => changeCustomPalette(true));
+window.addEventListener('storage',event => {
+  if (authenticated && $('editor').open && (event.key === null || event.key === customPaletteKey())) renderColors();
+});
 $('add-link').addEventListener('click', () => addLink().focus());
 $('cancel').addEventListener('click',closeEditor);
 $('editor').addEventListener('cancel', event => { event.preventDefault(); closeEditor(); });

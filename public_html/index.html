@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#ffffff">
   <title>カレンダー</title>
-  <link rel="stylesheet" href="style.css?v=mobile-layout-1">
+  <link rel="stylesheet" href="style.css?v=custom-palette-1">
   <script src="calendar-core.js?v=month-1" defer></script>
   <script src="offline.js?v=month-2" defer></script>
   <script src="store.js?v=auth-guard-1" defer></script>
-  <script src="app.js?v=mobile-layout-1" defer></script>
+  <script src="app.js?v=custom-palette-1" defer></script>
   <script src="todos.js" defer></script>
   <script src="companion-batch.js" defer></script>
 </head>
@@ -86,7 +86,17 @@
       <div class="editor-toolbar"><button type="button" id="cancel">キャンセル</button><h2 id="editor-title">新規予定</h2><button class="primary" type="submit">保存</button></div>
       <div class="editor-body">
         <label class="title-field"><span class="sr-only">予定名</span><input id="event-title" maxlength="160" placeholder="タイトル（任意）" autocomplete="off"></label>
-        <div class="color-field"><span id="color-label">予定の色</span><div id="colors" role="group" aria-labelledby="color-label"></div><label class="custom-color" title="自由に色を選択"><span class="sr-only">カスタムカラー</span><input id="event-color" type="color" value="#00bdd2"></label></div>
+        <div class="color-field">
+          <span id="color-label">予定の色</span>
+          <div id="colors" role="group" aria-labelledby="color-label"></div>
+          <div class="color-tools">
+            <label class="custom-color"><input id="event-color" type="color" value="#00bdd2">自由に選ぶ</label>
+            <button id="palette-add" type="button" aria-describedby="palette-help">パレットに追加</button>
+            <button id="palette-remove" type="button" hidden>パレットから外す</button>
+            <small id="palette-help">このブラウザに保存</small>
+          </div>
+          <p id="palette-status" role="status"></p>
+        </div>
         <div class="date-fields">
           <label class="all-day-row" for="all-day">終日<input type="checkbox" id="all-day" role="switch" checked></label>
           <div class="date-row"><label for="event-date">開始</label><input id="event-date" aria-label="開始日" type="date" required min="1900-01-01" max="2100-12-31"><input id="event-time" aria-label="開始時刻" type="time" value="09:00" hidden></div>
