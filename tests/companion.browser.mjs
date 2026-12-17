@@ -75,6 +75,12 @@ try {
   await shiftDialog.getByLabel('年月').fill('2030-01');
   await shiftDialog.getByRole('button', {name:'月のバイト予定を読み込む'}).click();
   await shiftDialog.getByRole('status').filter({hasText:'対象となるバイト予定はありません'}).waitFor();
+  const fullMonth = Array.from({length:31}, (_,i) => '2030-01-' + String(i+1).padStart(2,'0') + ' 早番 07:30 16:30').join('\n');
+  const roster = shiftDialog.getByLabel('シフト表', {exact:false});
+  await roster.fill(fullMonth);
+  assert.equal(await roster.inputValue(), fullMonth);
+  await shiftDialog.getByRole('button', {name:'登録前に差分を確認'}).click();
+  await shiftDialog.getByText(/2030-01-31：登録なし → 早番/).waitFor();
   await shiftDialog.getByLabel('シフト表', {exact:false}).fill('2030-01-09 早 07:30 16:30');
   await shiftDialog.getByRole('button', {name:'登録前に差分を確認'}).click();
   await shiftDialog.getByText(/2030-01-09：登録なし → 早番 07:30〜16:30/).waitFor();

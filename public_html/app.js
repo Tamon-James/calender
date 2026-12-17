@@ -106,7 +106,7 @@ function makeShiftPanel() {
   const edit = element('section');
   edit.hidden = true;
   const roster = element('textarea');
-  Object.assign(roster, {placeholder:'YYYY-MM-DD 早 HH:MM HH:MM\nYYYY-MM-DD 遅 HH:MM HH:MM', rows:6, maxLength:600});
+  Object.assign(roster, {placeholder:'YYYY-MM-DD 早 HH:MM HH:MM\nYYYY-MM-DD 遅 HH:MM HH:MM', rows:6});
   const rosterLabel = element('label', '', 'シフト表（1行につき 日付・早または遅・開始時刻・終了時刻）');
   rosterLabel.append(roster);
   const preview = element('button', '', '登録前に差分を確認');
