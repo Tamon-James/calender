@@ -58,6 +58,7 @@ try {
   assert.equal(await mobile.locator('#details').isVisible(), false);
   assert.equal(await mobile.locator('#timed-event').isChecked(),true);
   assert.equal(await mobile.locator('#event-time').inputValue(),'08:30');
+  assert.equal(await mobile.locator('.event-bar time, #agenda-list .event-open time').count(), 0);
   assert.equal(await mobile.locator('#event-end-time').inputValue(),'');
   const originalDate = await mobile.locator('#event-date').inputValue();
   await mobile.locator('#event-time').fill('13:40');

@@ -213,7 +213,7 @@ window.CalendarOffline = (() => {
           port?.close();
           const channel = new MessageChannel();
           port = channel.port1;
-          port.onmessage = event => { if (event.data === 'month-v2') resolve(); };
+          port.onmessage = event => { if (event.data === 'month-v3') resolve(); };
           worker.postMessage('calendar-month-ready',[channel.port2]);
         };
         workers.addEventListener('controllerchange',check);
