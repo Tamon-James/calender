@@ -42,7 +42,7 @@
   .agenda-event .event-dates,.agenda-event .event-note,.agenda-event .event-link{display:none}
   dialog{overflow-y:auto;overscroll-behavior:contain}
 }
-.date-cell:focus-visible{outline:3px solid #187fba;outline-offset:-3px;z-index:0}.event-open:focus-visible{outline-offset:3px}#keyboard-help{max-width:560px}#keyboard-help dl{display:grid;grid-template-columns:150px 1fr;gap:12px;font-size:14px}#keyboard-help dd{margin:0}#keyboard-help p{font-size:14px;line-height:1.7}@media(max-width:760px){#show-keyboard-help{display:none}}
+.date-cell:focus-visible{outline:3px solid #187fba;outline-offset:-3px;z-index:0}.event-open:focus-visible{outline-offset:3px}#keyboard-help{max-width:560px}#keyboard-help dl{display:grid;grid-template-columns:150px 1fr;gap:12px;font-size:14px}#keyboard-help dd{margin:0}#keyboard-help p{font-size:14px;line-height:1.7}@media(max-width:760px) and (hover:none) and (pointer:coarse){#show-keyboard-help{display:none}}
 
 #auth-dialog{width:min(420px,calc(100% - 28px));height:auto;max-height:94dvh;margin:auto;background:white;padding:24px;border-radius:8px}#auth-form{display:grid;gap:16px}#auth-form h1{font-size:22px}#auth-form label,.account-body label{display:grid;gap:6px;font-size:14px}#auth-form input,.account-body input:not([type=file]){width:100%;border:1px solid #bdc6cf;border-radius:4px;padding:10px;font-size:16px}#auth-error{font-size:14px;color:#aa3030;margin:0;white-space:pre-wrap}#legacy-export{font-size:12px}#account-dialog{max-width:520px}.account-body{padding:20px;display:grid;gap:18px;background:white}.account-actions,#password-form{display:grid;gap:14px}.file-label{border:1px solid #ccd3db;padding:12px;border-radius:4px}#account-message{font-size:14px;white-space:pre-wrap}#status{max-height:25dvh;overflow:auto}#event-form[inert]{opacity:.7}@media(max-width:760px){.toolbar-actions{gap:3px}.toolbar-actions button{padding:5px 7px}.month-navigation{gap:0}.month-navigation button{padding:5px 5px}h1{font-size:16px}#auth-dialog{height:auto}}
 #auth-dialog{height:fit-content}
@@ -87,3 +87,8 @@
 .event-datetime-row input{width:100%;min-width:0;min-height:44px;border:1px solid #d8dce2;background:#fff;border-radius:4px;padding:5px 6px;color:inherit;font-size:16px}
 .event-datetime-row input::-webkit-date-and-time-value{text-align:left}
 @media(max-width:340px){.event-datetime-row{grid-template-columns:minmax(0,1fr)}}
+
+@media(max-width:760px) and (hover:hover) and (pointer:fine){
+  #indent-toggle{display:inline-block;background:#fff;border-color:#cdd1d8;color:#25272c;margin-left:auto}
+  .code-status{display:flex}
+}
