@@ -62,13 +62,13 @@ try {
   await narrow.keyboard.press('Shift+ArrowLeft');
   assert.equal(await narrow.locator('#month-title').innerText(),monthTitle);
   await narrow.keyboard.press('Enter');
-  assert.equal(await narrow.locator('.agenda').isVisible(),true);
+  await narrow.locator('.agenda').waitFor({state:'visible'});
   assert.equal(await narrow.evaluate(()=>document.activeElement.matches('.agenda .event-open')),true);
   await narrow.keyboard.press('Escape');
   assert.equal(await narrow.locator('.agenda').isVisible(),false);
   assert.equal(await narrow.evaluate(()=>document.activeElement.matches('.date-cell.selected')),true);
   await narrow.keyboard.press('F6');
-  assert.equal(await narrow.locator('.agenda').isVisible(),true);
+  await narrow.locator('.agenda').waitFor({state:'visible'});
   await narrow.keyboard.press('F6');
   assert.equal(await narrow.locator('.agenda').isVisible(),false);
   await narrow.keyboard.press('n');
