@@ -95,6 +95,9 @@ try {
   await mobile.locator('#add').tap();
   assert.equal(await mobile.locator('#all-day').isChecked(),true);
   assert.equal(await mobile.locator('#event-time').isVisible(),false);
+  await mobile.locator('#event-note').focus();
+  await mobile.keyboard.press('Tab');
+  assert.notEqual(await mobile.evaluate(()=>document.activeElement.id),'event-note');
   await mobile.getByText('時刻を指定',{exact:true}).tap();
   assert.equal(await mobile.locator('#event-time').isVisible(),true);
   assert.equal(await mobile.locator('#event-end-time').isVisible(),true);

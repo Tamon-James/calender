@@ -87,3 +87,8 @@
 .event-datetime-row input{width:100%;min-width:0;min-height:44px;border:1px solid #d8dce2;background:#fff;border-radius:4px;padding:5px 6px;color:inherit;font-size:16px}
 .event-datetime-row input::-webkit-date-and-time-value{text-align:left}
 @media(max-width:340px){.event-datetime-row{grid-template-columns:minmax(0,1fr)}}
+
+@media(max-width:760px) and (hover:hover) and (pointer:fine){
+  #indent-toggle{display:inline-block;background:#fff;border-color:#cdd1d8;color:#25272c;margin-left:auto}
+  .code-status{display:flex}
+}

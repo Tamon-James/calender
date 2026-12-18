@@ -43,18 +43,21 @@ passwordLabel.append(companionPassword);
 resetCompanion.append(passwordLabel,element('button','','専用パスワードを再設定'));
 $('companion-revoke').after(enableCompanion,resetCompanion);
 const mobileLayout = window.matchMedia('(max-width: 760px)');
+const touchOnly = window.matchMedia('(hover: none) and (pointer: coarse)');
 function syncNoteLayout() {
   const note = $('event-note');
   note.wrap = mobileLayout.matches ? 'soft' : 'off';
   note.spellcheck = mobileLayout.matches;
   if (mobileLayout.matches) {
-    note.removeAttribute('aria-describedby');
+    if (touchOnly.matches) note.removeAttribute('aria-describedby');
+    else note.setAttribute('aria-describedby','editor-help');
     setExpanded(false);
   } else {
     note.setAttribute('aria-describedby','editor-help');
   }
 }
 mobileLayout.addEventListener('change',syncNoteLayout);
+touchOnly.addEventListener('change',syncNoteLayout);
 const palette = [['#00bdd2','水色'],['#ef321e','赤'],['#4520dc','青紫'],['#ef568b','ピンク'],['#dbb6ef','薄紫'],['#8be49e','薄緑'],['#31995e','緑']];
 function showStatus(message) { $('status').textContent = message; $('status').hidden = !message; }
 async function loadEvents(force = false) {
@@ -702,7 +705,7 @@ $('event-note').addEventListener('input',updateNote);
 $('event-note').addEventListener('scroll', () => { $('line-numbers').style.transform = `translateY(-${$('event-note').scrollTop}px)`; });
 for (const name of ['click','keyup','select']) $('event-note').addEventListener(name,updateCursor);
 $('event-note').addEventListener('keydown', event => {
-  if (event.key !== 'Tab' || !indentEnabled || event.isComposing || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.key !== 'Tab' || !indentEnabled || (mobileLayout.matches && touchOnly.matches) || event.isComposing || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
   const input = $('event-note');
   const changed = C.indentText(input.value,input.selectionStart,input.selectionEnd,event.shiftKey);
