@@ -43,18 +43,21 @@ passwordLabel.append(companionPassword);
 resetCompanion.append(passwordLabel,element('button','','専用パスワードを再設定'));
 $('companion-revoke').after(enableCompanion,resetCompanion);
 const mobileLayout = window.matchMedia('(max-width: 760px)');
+const touchOnly = window.matchMedia('(hover: none) and (pointer: coarse)');
 function syncNoteLayout() {
   const note = $('event-note');
   note.wrap = mobileLayout.matches ? 'soft' : 'off';
   note.spellcheck = mobileLayout.matches;
   if (mobileLayout.matches) {
-    note.removeAttribute('aria-describedby');
+    if (touchOnly.matches) note.removeAttribute('aria-describedby');
+    else note.setAttribute('aria-describedby','editor-help');
     setExpanded(false);
   } else {
     note.setAttribute('aria-describedby','editor-help');
   }
 }
 mobileLayout.addEventListener('change',syncNoteLayout);
+touchOnly.addEventListener('change',syncNoteLayout);
 const palette = [['#00bdd2','水色'],['#ef321e','赤'],['#4520dc','青紫'],['#ef568b','ピンク'],['#dbb6ef','薄紫'],['#8be49e','薄緑'],['#31995e','緑']];
 function showStatus(message) { $('status').textContent = message; $('status').hidden = !message; }
 async function loadEvents(force = false) {
@@ -243,9 +246,9 @@ function timeDescription(item) {
   if (item.date === item.endDate) return eventTime(item);
   return `${item.date.slice(5).replace('-','/')} ${item.time} ～ ${item.endDate.slice(5).replace('-','/')}${item.endTime ? ` ${item.endTime}` : ''}`;
 }
-function selectDate(key) {
+function selectDate(key, openAgenda = true) {
   selected = key;
-  document.querySelector('.workspace').classList.add('agenda-open');
+  if (openAgenda) document.querySelector('.workspace').classList.add('agenda-open');
   if (mobileLayout.matches) document.querySelector('.day-content').scrollTop = 0;
   document.querySelectorAll('.date-cell').forEach(button => {
     button.classList.toggle('selected', button.dataset.date === key);
@@ -694,7 +697,7 @@ $('event-note').addEventListener('input',updateNote);
 $('event-note').addEventListener('scroll', () => { $('line-numbers').style.transform = `translateY(-${$('event-note').scrollTop}px)`; });
 for (const name of ['click','keyup','select']) $('event-note').addEventListener(name,updateCursor);
 $('event-note').addEventListener('keydown', event => {
-  if (event.key !== 'Tab' || !indentEnabled || mobileLayout.matches || event.isComposing) return;
+  if (event.key !== 'Tab' || !indentEnabled || (mobileLayout.matches && touchOnly.matches) || event.isComposing || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
   const input = $('event-note');
   const changed = C.indentText(input.value,input.selectionStart,input.selectionEnd,event.shiftKey);
@@ -714,20 +717,26 @@ function focusSelectedDate() {
 function navigateToDate(key) {
   if (!C.validDate(key)) return;
   const next = C.parseDate(key);
+  if (mobileLayout.matches) document.querySelector('.workspace').classList.remove('agenda-open');
   if (next.getFullYear() !== view.getFullYear() || next.getMonth() !== view.getMonth()) {
     view = next;
     selected = key;
     render();
-  } else selectDate(key);
+  } else selectDate(key,false);
   focusSelectedDate();
 }
 function focusAgenda() {
+  document.querySelector('.workspace').classList.add('agenda-open');
   (document.querySelector('#agenda-list .event-open') || $('add-day')).focus();
 }
+function returnToCalendar() {
+  if (mobileLayout.matches) document.querySelector('.workspace').classList.remove('agenda-open');
+  focusSelectedDate();
+}
 document.addEventListener('keydown', event => {
-  if (!authenticated || mobileLayout.matches || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]')) return;
+  if (!authenticated || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]')) return;
   const target = event.target;
-  if (target.closest('input,textarea,select,[contenteditable="true"]')) return;
+  if (!(target instanceof HTMLElement) || target.isContentEditable || target.closest('input,textarea,select')) return;
   const inCalendar = target === document.body || Boolean(target.closest('.calendar'));
   const inAgenda = Boolean(target.closest('.agenda'));
   if (!inCalendar && !inAgenda) return;
@@ -749,10 +758,10 @@ document.addEventListener('keydown', event => {
       event.preventDefault();
       buttons[Math.max(0,Math.min(buttons.length - 1,index + (event.key === 'ArrowUp' ? -1 : 1)))].focus();
     }
-  } else if (event.key === 'Enter' && target.matches('.date-cell')) {
+  } else if ((event.key === 'Enter' || event.key === ' ') && target.matches('.date-cell')) {
     event.preventDefault(); focusAgenda();
   } else if (event.key === 'Escape' && inAgenda) {
-    event.preventDefault(); focusSelectedDate();
+    event.preventDefault(); returnToCalendar();
   } else if (event.key.toLowerCase() === 'm' && inAgenda && target.matches('.event-open')) {
     const item = events.find(item => item.id === target.dataset.eventId);
     if (item) { event.preventDefault(); openEditor(item,true); }
@@ -761,7 +770,7 @@ document.addEventListener('keydown', event => {
   } else if (event.key.toLowerCase() === 't') {
     event.preventDefault(); navigateToDate(C.dateKey(new Date()));
   } else if (event.key === 'F6') {
-    event.preventDefault(); inAgenda ? focusSelectedDate() : focusAgenda();
+    event.preventDefault(); inAgenda ? returnToCalendar() : focusAgenda();
   }
 });
 $('show-keyboard-help').addEventListener('click', () => $('keyboard-help').showModal());
