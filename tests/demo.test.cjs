@@ -73,3 +73,16 @@ test('持ち越し：初期オフ、日本時間、数日の空き、再読込�
   assert.equal((await roll()).moved,0);
   assert.equal((await list('2027-01-06')).todos.length,0);
 });
+
+test('予定名は紫のバイト予定でも入力した文字のまま保存する',async () => {
+  const data = new Map();
+  const localStorage = {getItem:key => data.get(key) || null,setItem:(key,value) => data.set(key,value)};
+  const store = runInNewContext(readFileSync(require.resolve('../demo/store.js'),'utf8')+'\nCalendarStore',{CalendarCore,localStorage,URLSearchParams,document:{addEventListener(){}},location:{reload(){}}});
+  for (const [i,title] of ['バイト 早','早','遅',''].entries()) {
+    const id = 'purple-'+i;
+    const result = await store.request('save',{version:0,event:{id,title,date:'2027-01-10',endDate:'2027-01-10',time:'09:15',endTime:'18:45',color:'#9333ea',note:'',links:[]}});
+    assert.equal(result.event.title,title);
+    assert.equal(result.event.color,'#9333ea');
+    assert.equal((await store.request('events')).events.find(item=>item.id===id).title,title);
+  }
+});
