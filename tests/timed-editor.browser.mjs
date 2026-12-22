@@ -101,19 +101,23 @@ try {
   assert.equal(await mobile.locator('#event-end-time').isVisible(),true);
   await mobile.getByText('終日',{exact:true}).filter({visible:true}).last().tap();
   assert.equal(await mobile.locator('#event-time').isVisible(),false);
-  await mobile.locator('#event-title').fill('追加した終日の予定');
+  await mobile.locator('#event-title').fill('バイト 早');
+  await mobile.locator('#event-color').fill('#9333ea');
   await mobile.locator('#event-form button[type=submit]').click();
   await editor.waitFor({state:'hidden'});
-  const allDay = mobile.locator('#agenda-list .event-open').filter({hasText:'追加した終日の予定'});
+  const allDay = mobile.locator('#agenda-list .event-open').filter({hasText:'バイト 早'});
   await allDay.tap();
   assert.equal(await mobile.locator('#all-day').isChecked(),true);
   assert.equal(await mobile.locator('#event-time').isVisible(),false);
+  assert.equal(await mobile.locator('#event-title').inputValue(),'バイト 早');
+  assert.equal(await mobile.locator('#event-color').inputValue(),'#9333ea');
 
   const desktop = await browser.newPage({viewport:{width:1280,height:844}});
   await seed(desktop);
   await desktop.goto(origin);
   await desktop.locator('.workspace').waitFor();
   await openToday(desktop);
+  assert.equal(await desktop.locator('.event-bar time, #agenda-list .event-open time').count(), 0);
   assert.deepEqual(await desktop.locator('#agenda-list .event-open').evaluateAll(items => items.map(item => item.dataset.eventId)),
     ['all-day','overnight','early','late']);
 

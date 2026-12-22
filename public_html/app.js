@@ -199,7 +199,7 @@ function makeShiftPanel() {
       const {time:start, endTime:end} = item;
       let result = '追加';
       if (entries.length > 1 || entries[0]?.multiDay) result = outcomes.ambiguous;
-      else if (entries[0]) result = !entries[0].needsTitleUpdate && entries[0].shift === item.shift && entries[0].time === start && entries[0].endTime === end ? '変更なし' : '既存予定を修正';
+      else if (entries[0]) result = entries[0].shift === item.shift && entries[0].time === start && entries[0].endTime === end ? '変更なし' : '既存予定を修正';
       const previous = entries.length ? entries.map(describe).join('、') : '登録なし';
       previewList.append(element('li', '', item.date + '：' + previous + ' → ' + names[item.shift] + ' ' + start + '〜' + end + '（' + result + '）'));
     }
@@ -298,7 +298,7 @@ function render() {
       button.style.color = C.foreground(item.color);
       button.title = `${item.title || 'タイトルなし'}\n${eventRange(item)} ${timeDescription(item)}`;
       button.setAttribute('aria-label', `${item.title || 'タイトルなし'}、${eventRange(item)}、${timeDescription(item)}`);
-      button.append(element('span','',item.title || 'タイトルなし'));
+      button.append(element('span','',item.title));
       button.addEventListener('click', event => {
         if (mobileLayout.matches) {
           const bounds = week.getBoundingClientRect();
@@ -348,8 +348,7 @@ function renderAgenda() {
     article.style.setProperty('--event-color',item.color);
     const button = element('button','event-open');
     button.dataset.eventId = item.id;
-    button.append(element('strong','',item.title || 'タイトルなし'));
-    if (Number(item.creatorId) === 2 && !/^[早遅]$/u.test(item.title)) button.append(element('span','event-creator','（ちょうちん）'));
+    button.append(element('strong','',(item.title || 'タイトルなし') + (Number(item.creatorId) === 2 ? '（ちょうちん）' : '')));
     button.setAttribute('aria-label',`${item.title || 'タイトルなし'}${companionRole ? 'の詳細' : 'を編集'}`);
     button.addEventListener('click', () => openEditor(item));
     article.append(button);

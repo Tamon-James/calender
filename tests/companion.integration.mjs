@@ -103,12 +103,11 @@ const workList='companion-shifts&month='+workMonth;
 const workLegacy={...event,id:'shift-legacy',date:workMonth+'-02',endDate:workMonth+'-02',title:'',color:'#9333ea',
   note:'元のカレンダー：バイト\r\nowner-only note',links:[{label:'owner-only URL',url:'https://example.com/private'}]};
 const workPrivateOther={...workLegacy,id:'shift-private-other',date:workMonth+'-03',endDate:workMonth+'-03',title:'個人予定'};
-const workColorOther={...workLegacy,id:'shift-color-other',date:workMonth+'-04',endDate:workMonth+'-04',title:'早',color:'#ef321e'};
+const workColorOther={...workLegacy,id:'shift-color-other',date:workMonth+'-04',endDate:workMonth+'-04',title:'バイト',color:'#ef321e'};
 const workNoMarker={...workLegacy,id:'shift-no-marker',date:workMonth+'-05',endDate:workMonth+'-05',note:'owner only\n元のカレンダー：バイト'};
 const workAmbiguous={...workLegacy,id:'shift-ambiguous-a',date:workMonth+'-06',endDate:workMonth+'-06',title:'バイト（早い）',color:'#4520dc'};
-const workTitled={...workLegacy,id:'shift-legacy-titled',date:workMonth+'-10',endDate:workMonth+'-10',title:'バイト 早',time:'07:30',endTime:'16:30',color:'#dbb6ef'};
 const workRange={...workLegacy,id:'shift-range',date:workMonth+'-07',endDate:workMonth+'-08',title:'バイト'};
-for (const item of [workLegacy,workPrivateOther,workColorOther,workNoMarker,workAmbiguous,{...workAmbiguous,id:'shift-ambiguous-b'},workRange,workTitled]) {
+for (const item of [workLegacy,workPrivateOther,workColorOther,workNoMarker,workAmbiguous,{...workAmbiguous,id:'shift-ambiguous-b'},workRange]) {
   await ok(owner,'save',{event:item,version:0});
 }
 assert.equal((await guest.request(workList)).status,403);
@@ -118,8 +117,8 @@ assert.equal((await owner.request(workList)).status,403);
 await ok(owner,'companion-shifts-permission',{enabled:true});
 assert.equal((await guest.request('companion-shifts&month=2030-13')).status,422);
 const workView=(await ok(guest,workList)).data;
-assert.deepEqual(workView.days.map(day=>day.date),[2,6,7,8,10].map(day=>workMonth+'-'+String(day).padStart(2,'0')));
-assert.deepEqual(workView.days[0].entries,[{shift:'unknown',time:'',endTime:'',multiDay:false,needsTitleUpdate:false}]);
+assert.deepEqual(workView.days.map(day=>day.date),[2,6,7,8].map(day=>workMonth+'-0'+day));
+assert.deepEqual(workView.days[0].entries,[{shift:'unknown',time:'',endTime:'',multiDay:false}]);
 assert.deepEqual(workView.days[1].entries.map(row=>row.shift),['early','early']);
 assert.ok(workView.days[2].entries[0].multiDay);
 assert.doesNotMatch(JSON.stringify(workView),/owner-only|shift-legacy|個人予定|カレンダー/);
@@ -141,18 +140,13 @@ const currentSave={...workSave,version:currentWorkView.version};
 const workResult=(await ok(guest,'companion-shifts-save',currentSave)).data;
 assert.deepEqual(workResult.changes.map(change=>change.status),['updated','ambiguous','ambiguous','added']);
 assert.equal((await guest.request('companion-shifts-save',currentSave)).status,409);
-const afterUpdate=(await ok(guest,workList)).data;
-assert.equal(afterUpdate.days.find(day=>day.date===workMonth+'-10').entries[0].needsTitleUpdate,true);
-const normalized=(await ok(guest,'companion-shifts-save',{month:workMonth,version:afterUpdate.version,shifts:[{date:workMonth+'-10',shift:'early',time:'07:30',endTime:'16:30'}]})).data;
-assert.deepEqual(normalized.changes.map(change=>change.status),['updated']);
 const verifiedWorkView=(await ok(guest,workList)).data;
-assert.deepEqual(verifiedWorkView.days.find(day=>day.date===workMonth+'-09').entries,[{shift:'early',time:'07:30',endTime:'16:30',multiDay:false,needsTitleUpdate:false}]);
+assert.deepEqual(verifiedWorkView.days.find(day=>day.date===workMonth+'-09').entries,[{shift:'early',time:'07:30',endTime:'16:30',multiDay:false}]);
 assert.deepEqual((await ok(guest,'companion-shifts-save',{...workSave,version:verifiedWorkView.version})).data.changes.map(change=>change.status),['unchanged','ambiguous','ambiguous','unchanged']);
 const verifiedWorkExport=(await ok(owner,'export')).data.events;
 const workUpdated=verifiedWorkExport.find(item=>item.id===workLegacy.id);
 assert.deepEqual([workUpdated.title,workUpdated.time,workUpdated.endTime,workUpdated.color,workUpdated.note,workUpdated.links,workUpdated.version],
-  ['遅','12:10','19:10',workLegacy.color,workLegacy.note+' updated',workLegacy.links,3]);
-assert.equal(verifiedWorkExport.find(item=>item.id===workTitled.id).title,'早');
+  ['バイト 遅','12:10','19:10',workLegacy.color,workLegacy.note+' updated',workLegacy.links,3]);
 assert.equal(verifiedWorkExport.filter(item=>item.date===workMonth+'-09').length,1);
 assert.equal(verifiedWorkExport.find(item=>item.id===workAmbiguous.id).title,workAmbiguous.title);
 assert.equal(verifiedWorkExport.find(item=>item.id===workRange.id).endDate,workRange.endDate);

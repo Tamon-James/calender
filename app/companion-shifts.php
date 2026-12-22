@@ -10,10 +10,6 @@ function companion_shift_type(array $row): ?string
     if ($title === '') {
         return $row['color'] === COMPANION_SHIFT_COLOR && $row['legacy_shift'] ? 'unknown' : null;
     }
-    if (in_array($row['color'], [COMPANION_SHIFT_COLOR, '#4520dc', '#dbb6ef'], true)) {
-        if ($title === '早') return 'early';
-        if ($title === '遅') return 'late';
-    }
     if (!preg_match('/\Aバイト(?:[\s　]*([早遅])(?:番|い)?|[\s　]*[（(][\s　]*([早遅])(?:番|い)?[\s　]*[）)])?\z/u', $title, $match)) {
         return null;
     }
@@ -67,7 +63,6 @@ function companion_shift_days(array $rows, string $first, string $last): array
                 'time' => $range ? '' : $row['start_time'],
                 'endTime' => $range ? '' : $row['end_time'],
                 'multiDay' => $range,
-                'needsTitleUpdate' => $row['title'] !== (COMPANION_SHIFT_LABELS[$row['shift']] ?? ''),
             ];
             if ($date === $until) break;
             $date = (new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d');
@@ -163,14 +158,14 @@ foreach ($requested as $date => $entry) {
     } elseif (!$matches) {
         $pdo->prepare("INSERT INTO calendar_events (user_id, id, title, start_date, end_date, start_time, end_time, color, note, links_json, shared, created_by)
             VALUES (1, ?, ?, ?, ?, ?, ?, ?, '', '[]', 0, 2)")
-            ->execute([bin2hex(random_bytes(24)), $label, $date, $date, $start, $end, COMPANION_SHIFT_COLOR]);
+            ->execute([bin2hex(random_bytes(24)), 'バイト ' . $label, $date, $date, $start, $end, COMPANION_SHIFT_COLOR]);
         $status = 'added';
         $changedCount++;
-    } elseif (!$matches[0]['needsTitleUpdate'] && $matches[0]['shift'] === $shift && $matches[0]['time'] === $start && $matches[0]['endTime'] === $end) {
+    } elseif ($matches[0]['shift'] === $shift && $matches[0]['time'] === $start && $matches[0]['endTime'] === $end) {
         $status = 'unchanged';
     } else {
         $query = $pdo->prepare('UPDATE calendar_events SET title = ?, start_time = ?, end_time = ?, version = version + 1 WHERE user_id = 1 AND id = ? AND version = ?');
-        $query->execute([$label, $start, $end, $singleRows[$date]['id'], $singleRows[$date]['version']]);
+        $query->execute(['バイト ' . $label, $start, $end, $singleRows[$date]['id'], $singleRows[$date]['version']]);
         if ($query->rowCount() !== 1) {
             $pdo->rollBack();
             respond(['error' => '予定が変更されたため保存していません。もう一度読み込んでください。'], 409);
