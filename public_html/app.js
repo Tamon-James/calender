@@ -271,8 +271,6 @@ function render() {
     const {segments, lanes} = C.weekLayout(events, dates);
     const week = element('div', 'week');
     week.style.setProperty('--lanes', Math.max(1,lanes));
-    const rowSizes = Array.from({length:Math.max(1,lanes)},(_,lane) => segments.some(segment => segment.lane === lane && segment.event.time && segment.start === segment.end) ? '44px' : 'var(--slot)');
-    week.style.gridTemplateRows = `29px ${rowSizes.join(' ')} minmax(8px,1fr)`;
     dates.forEach((date,index) => {
       const day = C.parseDate(date);
       const button = element('button', `date-cell${day.getMonth() !== month ? ' outside' : ''}${date === selected ? ' selected' : ''}${date === today ? ' is-today' : ''}${index === 0 ? ' sunday' : index === 6 ? ' saturday' : ''}`);
@@ -297,18 +295,12 @@ function render() {
       button.tabIndex = -1;
       button.dataset.start = start;
       button.dataset.end = end;
-      if (item.title.trim() && item.time && start === end) button.classList.add('timed-single');
       button.style.gridColumn = `${start + 1} / ${end + 2}`;
       button.style.gridRow = lane + 2;
       button.style.backgroundColor = item.color;
       button.style.color = C.foreground(item.color);
       button.title = `${item.title || 'タイトルなし'}\n${eventRange(item)} ${timeDescription(item)}`;
       button.setAttribute('aria-label', `${item.title || 'タイトルなし'}、${eventRange(item)}、${timeDescription(item)}`);
-      if (item.title.trim() && item.time) {
-        const time = element('time','',item.date < dates[0] ? '継続' : item.time);
-        if (item.endTime && item.date === item.endDate) time.append(element('span','end-time',`–${item.endTime}`));
-        button.append(time);
-      }
       button.append(element('span','',item.title));
       button.addEventListener('click', event => {
         if (mobileLayout.matches) {
@@ -359,7 +351,7 @@ function renderAgenda() {
     article.style.setProperty('--event-color',item.color);
     const button = element('button','event-open');
     button.dataset.eventId = item.id;
-    button.append(element('time','',timeDescription(item)),element('strong','',(item.title || 'タイトルなし') + (Number(item.creatorId) === 2 ? '（ちょうちん）' : '')));
+    button.append(element('strong','',(item.title || 'タイトルなし') + (Number(item.creatorId) === 2 ? '（ちょうちん）' : '')));
     button.setAttribute('aria-label',`${item.title || 'タイトルなし'}${companionRole ? 'の詳細' : 'を編集'}`);
     button.addEventListener('click', () => openEditor(item));
     article.append(button);
@@ -766,7 +758,7 @@ document.addEventListener('keydown', event => {
       event.preventDefault();
       buttons[Math.max(0,Math.min(buttons.length - 1,index + (event.key === 'ArrowUp' ? -1 : 1)))].focus();
     }
-  } else if (event.key === 'Enter' && target.matches('.date-cell')) {
+  } else if ((event.key === 'Enter' || event.key === ' ') && target.matches('.date-cell')) {
     event.preventDefault(); focusAgenda();
   } else if (event.key === 'Escape' && inAgenda) {
     event.preventDefault(); returnToCalendar();

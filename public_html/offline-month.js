@@ -48,7 +48,7 @@ window.CalendarOfflineMonth = (() => {
     for (const item of visible(selected).sort(C.compare)) {
       const article = node('article','agenda-event');
       const entry = node('div','event-open');
-      entry.append(node('time','',timeDescription(item)),node('strong','',item.title || 'タイトルなし'));
+      entry.append(node('strong','',item.title || 'タイトルなし'));
       article.append(entry);
       if (item.date !== item.endDate) article.append(node('p','event-dates',item.date + ' ～ ' + item.endDate));
       list.append(article);
@@ -92,8 +92,6 @@ window.CalendarOfflineMonth = (() => {
       const week = node('div','week');
       const {segments,lanes} = C.weekLayout(clipped,dates);
       week.style.setProperty('--lanes',Math.max(1,lanes));
-      const rowSizes = Array.from({length:Math.max(1,lanes)},(_,lane) => segments.some(segment => segment.lane === lane && segment.event.time && segment.start === segment.end) ? '44px' : 'var(--slot)');
-      week.style.gridTemplateRows = '29px ' + rowSizes.join(' ') + ' minmax(8px,1fr)';
       dates.forEach((date,index) => {
         const day = C.parseDate(date);
         const cell = node('button','date-cell');
@@ -126,12 +124,6 @@ window.CalendarOfflineMonth = (() => {
         bar.setAttribute('aria-label',bar.title);
         if (item.date < dates[0]) bar.classList.add('continues-before');
         if (item.endDate > dates[6]) bar.classList.add('continues-after');
-        if (item.time && item.title.trim()) {
-          if (start === end) bar.classList.add('timed-single');
-          const time = node('time','',item.date < dates[0] ? '継続' : item.time);
-          if (item.endTime && item.date === item.endDate) time.append(node('span','end-time','–' + item.endTime));
-          bar.append(time);
-        }
         bar.append(node('span','',title));
         bar.addEventListener('click',event => {
           const bounds = week.getBoundingClientRect();
