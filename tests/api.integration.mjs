@@ -37,6 +37,29 @@ console.log('PASS: CLI account creation, duplicate rejection, removed web setup,
 await b('session');
 assert.equal((await b('login',{...credentials,password:'wrong'})).status,401);
 assert.equal((await b('login',credentials)).status,200);
+const padded = client();
+await padded('session');
+for (const username of [
+  credentials.username + '  ',
+  '  ' + credentials.username,
+  '\u3000' + credentials.username + '\u3000',
+  ' \u3000' + credentials.username + ' \u3000',
+]) {
+  const result = await padded('login',{...credentials,username});
+  assert.equal(result.status,200);
+  assert.equal(result.data.username,credentials.username);
+}
+for (const invalid of [
+  {...credentials,username:'calendar_ test  '},
+  {...credentials,username:'CALENDAR_TEST  '},
+  {...credentials,username:'  '},
+  {...credentials,username:credentials.username + '\u3000'.repeat(22)},
+  {...credentials,username:credentials.username + '  ',password:credentials.password + '  '},
+  {...credentials,username:credentials.username + '  ',password:'wrong'},
+]) {
+  assert.equal((await padded('login',invalid)).status,401);
+}
+console.log('PASS: username edge-space autofill, exact stored name, length and password preservation');
 const todo = {id:'todo-test',date:'2026-12-06',title:'買い物 😀',done:false,version:0};
 assert.equal((await anonymous('todos&date=2026-12-06')).status,401);
 assert.equal((await a('todo-save',todo,{'X-CSRF-Token':'wrong'})).status,403);
@@ -77,14 +100,15 @@ assert.equal((await a('delete',{id:item.id,version:2})).status,200);
 assert.equal((await a('delete',{id:'imported-event',version:1})).status,200);
 assert.equal((await a('events')).data.events.length,0);
 console.log('PASS: import deduplication, transaction rollback, versioned deletion');
-const nextPassword = 'Calendar-test-changed-2026!';
+const nextPassword = 'Calendar-test-changed-2026!  ';
 assert.equal((await a('password',{current:'wrong',password:nextPassword})).status,422);
 assert.equal((await a('password',{current:credentials.password,password:nextPassword})).status,200);
 assert.equal((await b('events')).status,401);
 assert.equal((await a('logout',{})).status,200);
 assert.equal((await a('events')).status,401);
 await a('session');
-assert.equal((await a('login',{...credentials,password:nextPassword})).status,200);
+assert.equal((await a('login',{...credentials,password:nextPassword.trimEnd()})).status,401);
+assert.equal((await a('login',{...credentials,username:credentials.username + '  ',password:nextPassword})).status,200);
 assert.equal((await a('password',{current:nextPassword,password:credentials.password})).status,200);
 assert.equal((await a('logout',{})).status,200);
 console.log('PASS: password change, session invalidation, logout and re-login');

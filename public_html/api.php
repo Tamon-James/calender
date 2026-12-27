@@ -27,6 +27,21 @@ try {
         $query = db()->prepare(companion_enabled() ? 'SELECT * FROM calendar_users WHERE username = ? AND (id = 1 OR (id = 2 AND companion_enabled = 1))' : 'SELECT * FROM calendar_users WHERE username = ? AND id = 1');
         $query->execute([$username]);
         $record = $query->fetch();
+        // SQL collation may ignore trailing spaces or case; require the exact stored name.
+        if (!$record || !hash_equals($record['username'], $username)) {
+            $record = false;
+            // Autofill can append spaces. Only remove ASCII/ideographic spaces at the edges,
+            // and only if the original username did not exactly match an account.
+            $trimmed = preg_replace('/\A[ \x{3000}]+|[ \x{3000}]+\z/u', '', $username);
+            if ($trimmed !== null && $trimmed !== '' && $trimmed !== $username) {
+                $query->execute([$trimmed]);
+                $candidate = $query->fetch();
+                if ($candidate && hash_equals($candidate['username'], $trimmed)) {
+                    $record = $candidate;
+                    $username = $trimmed;
+                }
+            }
+        }
         $dummy = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
         $valid = password_verify($password, $record['password_hash'] ?? $dummy);
         if (!$record || !$valid || !hash_equals($record['username'], $username)) respond(['error' => 'ユーザー名またはパスワードが違います。'], 401);
