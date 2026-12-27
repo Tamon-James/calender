@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="style.css?v=narrow-keyboard-2">
   <script src="calendar-core.js?v=timed-editor-1" defer></script>
   <script src="store.js?v=auth-guard-1" defer></script>
-  <script src="app.js?v=narrow-keyboard-3" defer></script>
+  <script src="app.js?v=remember-1" defer></script>
   <script src="todos.js" defer></script>
   <script src="companion-batch.js" defer></script>
 </head>
@@ -47,7 +47,7 @@
     </form>
   </dialog>
   <p id="status" role="status" hidden></p>
-  <dialog id="auth-dialog" aria-labelledby="auth-title"><form id="auth-form" method="post"><h1 id="auth-title">ログイン</h1><label>ユーザー名<input id="auth-user" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required maxlength="64"></label><label>パスワード<input id="auth-password" name="password" type="password" autocomplete="current-password" required maxlength="72"></label><label id="auth-remember-label" hidden><input id="auth-remember" type="checkbox">このブラウザでログインを維持する（専用アカウントのみ・最長30日）</label><p id="auth-error" role="alert"></p><button id="auth-submit" class="primary" type="submit">ログイン</button><button id="auth-retry" type="button">接続を再確認</button><button id="legacy-export" type="button">旧ブラウザー予定を書き出す</button></form></dialog>
+  <dialog id="auth-dialog" aria-labelledby="auth-title"><form id="auth-form" method="post"><h1 id="auth-title">ログイン</h1><label>ユーザー名<input id="auth-user" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required maxlength="64"></label><label>パスワード<input id="auth-password" name="password" type="password" autocomplete="current-password" required maxlength="72"></label><label id="auth-remember-label" hidden><input id="auth-remember" type="checkbox">このブラウザでログインを維持する（最長30日・信頼できる端末のみ）</label><p id="auth-error" role="alert"></p><button id="auth-submit" class="primary" type="submit">ログイン</button><button id="auth-retry" type="button">接続を再確認</button><button id="legacy-export" type="button">旧ブラウザー予定を書き出す</button></form></dialog>
   <dialog id="account-dialog" aria-labelledby="account-title"><div class="editor-toolbar"><h2 id="account-title">アカウントとデータ</h2><button id="close-account">閉じる</button></div><div class="account-body"><p id="account-user"></p><p>予定・Todoの追加、編集、完了チェックを自由にお試しください。入力はこのブラウザー内だけに保存され、ほかの人や端末とは共有されません。ブラウザーデータを削除すると消えます。</p><button id="demo-reset" type="button">サンプルに戻す</button><div class="account-actions"><button id="export-events">予定をJSONで書き出す</button><button id="import-local" hidden>旧ブラウザー予定を取り込む</button><label class="file-label">JSONファイルを取り込む<input id="import-file" type="file" accept="application/json,.json"></label></div>
     <section id="todo-carry-settings" hidden>
       <label><input type="checkbox" id="todo-carry" aria-describedby="todo-carry-help">未完了のTodoを翌日に持ち越す</label>

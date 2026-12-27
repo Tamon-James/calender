@@ -785,7 +785,7 @@ async function checkSession() {
   $('auth-submit').disabled = true;
   try {
     const session = await CalendarStore.request('session');
-    $('auth-remember-label').hidden = !session.companionPrototype;
+    $('auth-remember-label').hidden = !session.rememberAvailable;
     if (session.authenticated) await signedIn(session);
     else {
       authenticated = false;
