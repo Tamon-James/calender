@@ -21,7 +21,9 @@ $input = json_decode(stream_get_contents(STDIN), true) ?? [];
 $settings = require $root . '/.test-runtime/companion-config.php';
 if ($settings['db']['host'] !== '127.0.0.1' || $settings['db']['port'] !== 3317 || !preg_match('/^calendar_test_[a-f0-9]+$/D', $settings['db']['name'])) exit(1);
 $pdo = new PDO('mysql:host=127.0.0.1;port=3317;dbname=' . $settings['db']['name'], 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
-if ($mode === 'seed-owner') {
+if ($mode === 'reset-limits') {
+    $pdo->exec('DELETE FROM calendar_login_limits');
+} elseif ($mode === 'seed-owner') {
     $pdo->prepare('INSERT INTO calendar_users (id, username, password_hash) VALUES (1, ?, ?)')->execute([$input['username'], password_hash($input['password'], PASSWORD_DEFAULT)]);
 } elseif ($mode === 'expire-session') {
     if (!preg_match('/^[a-zA-Z0-9,-]+$/D', $input['session'] ?? '')) exit(1);

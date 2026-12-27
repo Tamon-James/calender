@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/validation.php';
 require_once __DIR__ . '/companion-auth.php';
+require_once __DIR__ . '/owner-auth.php';
 
 function respond(array $data, int $status = 200): never
 {
@@ -46,6 +47,15 @@ function start_session(): void
         session_regenerate_id(true);
     }
     $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+    // Never choose one of two conflicting persistent account identities.
+    if (isset($_COOKIE['calendar_owner_remember'], $_COOKIE['calendar_remember'])) {
+        forget_owner_browser();
+        forget_browser();
+        $_SESSION = ['csrf' => bin2hex(random_bytes(32))];
+        session_regenerate_id(true);
+        return;
+    }
+    if (empty($_SESSION['user_id'])) restore_owner_remember();
     if (companion_enabled() && empty($_SESSION['user_id'])) restore_remember();
 }
 
@@ -82,7 +92,14 @@ function owner(): ?array
     $query->execute([$_SESSION['user_id']]);
     $user = $query->fetch();
     if (!$user || (int) $user['session_version'] !== ($_SESSION['session_version'] ?? 0) || (!companion_enabled() && (int) $user['id'] !== 1)) {
-        if (companion_enabled()) forget_browser();
+        if (companion_enabled() || isset($_COOKIE['calendar_remember'])) forget_browser();
+        forget_owner_browser();
+        $_SESSION = ['csrf' => bin2hex(random_bytes(32))];
+        session_regenerate_id(true);
+        return null;
+    }
+    if ((int) $user['id'] === 1 && isset($_SESSION['owner_remember_selector']) && !valid_owner_remember($user)) {
+        forget_owner_browser();
         $_SESSION = ['csrf' => bin2hex(random_bytes(32))];
         session_regenerate_id(true);
         return null;

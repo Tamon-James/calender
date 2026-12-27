@@ -14,8 +14,8 @@ function remember_cookie(string $value, int $expires): void
 function forget_browser(): void
 {
     $selector = $_SESSION['remember_selector'] ?? explode('.', $_COOKIE['calendar_remember'] ?? '')[0];
-    if (preg_match('/^[a-f0-9]{32}$/D', $selector)) {
-        db()->prepare('DELETE FROM calendar_remember_tokens WHERE selector = ?')->execute([$selector]);
+    if (preg_match('/^[a-f0-9]{32}$/D', $selector) && owner_remember_available()) {
+        db()->prepare('DELETE FROM calendar_remember_tokens WHERE selector = ? AND user_id = 2')->execute([$selector]);
     }
     remember_cookie('', time() - 3600);
     unset($_SESSION['remember_selector'], $_SESSION['remember_expires']);
@@ -50,7 +50,7 @@ function restore_remember(): void
         $query->execute([$parts[1]]);
         $row = $query->fetch();
         if (!$user || !$user['companion_enabled'] || !$row || (int) $row['user_id'] !== 2 || (int) $row['session_version'] !== (int) $user['session_version'] || (int) $row['expires_at'] <= time() || !hash_equals($row['token_hash'], hash('sha256', $parts[2]))) {
-            $pdo->prepare('DELETE FROM calendar_remember_tokens WHERE selector = ?')->execute([$parts[1]]);
+            $pdo->prepare('DELETE FROM calendar_remember_tokens WHERE selector = ? AND user_id = 2')->execute([$parts[1]]);
             $pdo->commit();
             remember_cookie('', time() - 3600);
             return;

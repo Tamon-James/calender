@@ -1,7 +1,7 @@
 ALTER TABLE calendar_users ADD companion_enabled TINYINT UNSIGNED NOT NULL DEFAULT 0;
 ALTER TABLE calendar_events ADD shared TINYINT UNSIGNED NOT NULL DEFAULT 0, ADD created_by TINYINT UNSIGNED NULL;
 ALTER TABLE calendar_todos ADD shared TINYINT UNSIGNED NOT NULL DEFAULT 0, ADD created_by TINYINT UNSIGNED NULL;
-CREATE TABLE calendar_remember_tokens (
+CREATE TABLE IF NOT EXISTS calendar_remember_tokens (
  selector CHAR(32) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
  user_id TINYINT UNSIGNED NOT NULL,
  token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
