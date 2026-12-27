@@ -16,7 +16,7 @@ try {
     $user = owner();
     if ($action === 'session' && $method === 'GET') {
         $exists = (bool) db()->query('SELECT id FROM calendar_users WHERE id = 1')->fetch();
-        respond(['authenticated' => $user !== null, 'username' => $user['username'] ?? null, 'accountRequired' => !$exists, 'companionPrototype' => companion_enabled(), 'role' => $user && (int) $user['id'] === 2 ? 'companion' : 'owner', 'csrf' => $_SESSION['csrf']]);
+        respond(['authenticated' => $user !== null, 'username' => $user['username'] ?? null, 'accountRequired' => !$exists, 'companionPrototype' => companion_enabled(), 'rememberAvailable' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' && (companion_enabled() || owner_remember_available())), 'role' => $user && (int) $user['id'] === 2 ? 'companion' : 'owner', 'csrf' => $_SESSION['csrf']]);
     }
     if ($method === 'POST') { check_csrf(); $input = body(); }
     if ($action === 'login' && $method === 'POST') {
@@ -34,11 +34,14 @@ try {
             $query = db()->prepare('UPDATE calendar_users SET password_hash = ? WHERE id = ? AND password_hash = ?');
             $query->execute([password_hash($password, PASSWORD_DEFAULT), $record['id'], $record['password_hash']]);
         }
-        $remember = companion_enabled() && (int) $record['id'] === 2 && ($input['remember'] ?? false) === true;
+        $remember = ($input['remember'] ?? false) === true;
+        if ($remember && (int) $record['id'] === 1 && !owner_remember_available()) respond(['error' => 'ログイン維持用テーブルの準備が必要です。'], 400);
         if ($remember && (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off')) respond(['error' => 'ログイン維持にはHTTPSが必要です。'], 400);
-        if (companion_enabled()) forget_browser();
+        if (companion_enabled() || isset($_COOKIE['calendar_remember'])) forget_browser();
+        forget_owner_browser();
         authenticate($record);
-        if ($remember) issue_remember($record);
+        if ($remember && (int) $record['id'] === 1) issue_owner_remember($record);
+        if ($remember && (int) $record['id'] === 2) issue_remember($record);
         respond(['authenticated' => true, 'username' => $record['username'], 'companionPrototype' => companion_enabled(), 'role' => (int) $record['id'] === 2 ? 'companion' : 'owner', 'csrf' => $_SESSION['csrf']]);
     }
     if (!$user) respond(['error' => 'ログインが必要です。'], 401);
@@ -46,7 +49,8 @@ try {
     if (companion_enabled()) require $privateRoot . '/app/companion.php';
     require $privateRoot . '/app/todos.php';
     if ($action === 'logout' && $method === 'POST') {
-        if (companion_enabled()) forget_browser();
+        if (companion_enabled() || isset($_COOKIE['calendar_remember'])) forget_browser();
+        forget_owner_browser();
         $_SESSION = [];
         session_regenerate_id(true);
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
@@ -61,6 +65,10 @@ try {
         $query = db()->prepare('UPDATE calendar_users SET password_hash = ?, session_version = session_version + 1 WHERE id = ? AND password_hash = ?');
         $query->execute([password_hash($password, PASSWORD_DEFAULT), $userId, $user['password_hash']]);
         if ($query->rowCount() !== 1) respond(['error' => '別の端末で変更されました。ログインし直してください。'], 409);
+        if ($userId === 1) {
+            forget_owner_browser();
+            if (owner_remember_available()) db()->prepare('DELETE FROM calendar_remember_tokens WHERE user_id = 1 AND session_version <= ?')->execute([$user['session_version']]);
+        }
         $user['session_version'] = (int) $user['session_version'] + 1;
         authenticate($user);
         respond(['csrf' => $_SESSION['csrf']]);

@@ -213,3 +213,15 @@ unset calendar_password
 - [PHP：password_hash](https://www.php.net/manual/en/function.password-hash.php)
 - [PHP：PDO::prepare](https://www.php.net/manual/en/pdo.prepare.php)
 - [PHP：セッションCookie設定](https://www.php.net/manual/en/function.session-set-cookie-params.php)
+
+## 本人アカウントのログイン維持（最長30日）
+
+既存DBで `calendar_remember_tokens` がまだ存在しない場合はバックアップ後に `database/add-owner-remember.sql` を実行します。このSQLは `CREATE TABLE IF NOT EXISTS` なので、専用アクセス用の既存テーブルとレコードを保存したまま利用できます。新規設置は `schema.sql` に含まれます。専用アクセスの追加SQLの順序は従来どおりです。
+
+HTTPSでログイン時に「このブラウザでログインを維持する」を選んだ場合のみ、本人専用のSecure/HttpOnly/SameSite=Strict Cookieを固定30日の期限で発行します。DBに保存するのはランダム秘密値のハッシュ・セッション世代・終了時刻です。通常のPHPセッションCookieが消えても復元できます。手動ログアウト、本人のパスワード変更、期限切れで失効し、再ログインしない限り期限を延長しません。未選択時は従来どおりです。テーブル未移行の環境ではチェック欄を非表示にして通常ログインを維持します。
+
+オフラインの閲覧は別途、本人で設定から保存を有効化し、最初の同期を完了させてください。同じブラウザプロファイル内の保存データだけが対象です。ブラウザのデータ消去・プライベートブラウズ・OSによるサイトデータの退避で復元できない場合があります。再接続時にサーバーで本人の認証を再確認し、期限切れ・ログアウト・別アカウントの場合は端末の一覧を削除します。オフライン中はサーバーの失効状態を確認できません。
+
+分離テスト環境（`tests/COMPANION.md`）で `node tests/owner-remember.browser.mjs` を実行すると、ブラウザ全体の終了・同一プロファイルでのオフライン再起動・オンライン再接続・期限固定・ログアウト後の保存済み一覧削除を確認できます。実機のiPhone/Safariでも同じ手順で確認してください。
+
+適用前に対象DBで `SHOW TABLES LIKE 'calendar_remember_tokens';` と `SHOW COLUMNS FROM calendar_remember_tokens;`（テーブルがある場合）を確認します。`selector`, `user_id`, `token_hash`, `session_version`, `expires_at` が必要で、専用アクセス導入済みなら既存の `csrf_hash` を保持します。両アカウントの維持Cookieが同時に残っていた場合はどちらも復元せず、両方を失効させて再ログインを要求します。正常なアカウント切替・ログアウトでも以前の維持Cookieを削除します。
